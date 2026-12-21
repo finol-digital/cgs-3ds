@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MIT
+name: Build 3DS app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make -C app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cgs-3ds
+          path: app/cgs-3ds.3dsx
+          if-no-files-found: error
