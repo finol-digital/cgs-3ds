@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: MIT
-# Used by `make cia`. Permissions come from makerom's `app:4` template.
+# Used by `make cia`. $(...) values come from the Makefile. Other permissions come from makerom's
+# `app:4` template, whose signed limits allow DirectSdmc.
 BasicInfo:
-  Title: "CGS3DS"
-  ProductCode: "CTR-P-CGSD"
+  Title: "$(CIA_TITLE)"
+  ProductCode: "$(CIA_CODE)"
   Logo: Homebrew
 TitleInfo:
   Category: Application
-  UniqueId: 0xFF4C6
+  UniqueId: $(CIA_UNIQUE_ID)
 Option:
   UseOnSD: true
   EnableCompress: true
   EnableCrypt: true
+AccessControlInfo:
+  FileSystemAccess:
+    - DirectSdmc
 SystemControlInfo:
   StackSize: 0x40000

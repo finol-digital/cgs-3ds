@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build
-        run: make -C app
+        run: make -C app && make -C receiver
       - uses: actions/upload-artifact@v4
         with:
           name: cgs-3ds

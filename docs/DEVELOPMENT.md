@@ -62,8 +62,23 @@ this repo, and do not add it to CI.
 make -C app cia
 ```
 
-Copy `app/cgs-3ds-dev.cia` to the SD card, install it from DevMenu's **SDMC** tab, then launch it
+Copy `app/cgs-3ds-dev.cia` to the SD card (or send it over Wi-Fi, below), install it from DevMenu's **SDMC** tab, then launch it
 from the **Program** tab.
+
+### Sending builds over Wi-Fi
+
+CGS Receiver (`receiver/`) saves builds to the SD card over the local network, so the card can stay
+in the console. The console needs a saved Wi-Fi connection (2.4 GHz, WPA2 or older).
+
+1. Once: build it with `make -C receiver cia`, copy `receiver/cgs-receiver-dev.cia` to the SD card
+   and install it from DevMenu.
+2. For each build: launch **CGS Receiver**, then run `make -C app send IP=<address it shows>`.
+3. Press **START** to return to DevMenu and install `cgs-3ds-dev.cia` from **SDMC**.
+
+It accepts uploads from anyone on the network while it is open, so close it when done. It only
+writes `.cia` files to the SD card root and never installs them.
+
+### Banner and limits
 
 The HOME Menu banner is prebuilt. To change it, edit `app/meta/banner.png` and regenerate it with
 [bannertool](https://github.com/carstene1ns/3ds-bannertool):
