@@ -9,6 +9,8 @@ Guidelines for agents working on cgs-3ds.
 - Do not copy Unity/C# app code into the 3DS client. Reproduce behavior from the CGS data
   formats and observed behavior.
 - No Nintendo SDK (CTR-SDK) material, keys, or proprietary firmware may enter this repo.
+  `make cia` uses a developer-installed `makerom`, which contains such keys: never commit it or its
+  `.cia` output, and never use it in CI.
 - Test on an emulator first. Never script firmware-level changes on the debug unit; those are
   manual, documented, and reversible (NAND/OTP backed up first).
 - This repo is MIT-licensed (see [LICENSE](LICENSE)). Source files start with the SPDX header

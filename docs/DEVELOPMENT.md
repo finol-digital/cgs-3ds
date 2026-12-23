@@ -1,0 +1,82 @@
+# Development
+
+How to build the 3DS client (`app/`) and run it in an emulator or on hardware.
+
+## Toolchain
+
+The client is built with devkitPro: devkitARM, libctru and citro2d/citro3d.
+
+**Option A: Docker (no install).** If `DEVKITARM` is not set, the Makefile compiles in the
+`devkitpro/devkitarm` image, which is also what CI uses:
+
+```sh
+make -C app
+```
+
+**Option B: native install.** Follow the
+[devkitPro getting-started guide](https://devkitpro.org/wiki/Getting_Started) to install
+`dkp-pacman`. Then:
+
+```sh
+sudo dkp-pacman -S 3ds-dev
+export DEVKITPRO=/opt/devkitpro DEVKITARM=/opt/devkitpro/devkitARM   # add to your shell profile
+make -C app
+```
+
+Either option produces `app/cgs-3ds.3dsx`. Every push to `main` and every pull request also builds it in
+GitHub Actions; download it from the run's **Artifacts**.
+
+## Emulator (Azahar)
+
+Development happens on the emulator first (PLAN.md, D5).
+
+1. Download Azahar from its [releases page](https://github.com/azahar-emu/azahar/releases)
+   (`azahar.AppImage` on Linux) and `chmod +x` it.
+2. Run the app: `./azahar.AppImage app/cgs-3ds.3dsx`, or use **File > Load File**.
+3. Controls in the hello world: **A** flips the card, click or drag on the bottom screen to move
+   it (the mouse is the stylus), **START** exits. Azahar's default keyboard mapping is in
+   **Emulation > Configure > Controls**.
+
+Azahar has no system files by default. That is fine for `.3dsx` homebrew, which uses only
+emulated (HLE) services.
+
+**GPU problems on Linux:** if Azahar crashes on start (e.g. `nouveau: kernel rejected pushbuf`),
+use Mesa's software renderer:
+
+```sh
+LIBGL_ALWAYS_SOFTWARE=1 ./azahar.AppImage app/cgs-3ds.3dsx
+```
+
+Or switch the renderer to Vulkan or Software in **Emulation > Configure > Graphics**.
+
+## Development console
+
+A development unit that boots into CTR DevMenu can install dev-signed `.cia` files directly. No
+custom firmware is needed. This was confirmed on the New 2DS XL dev unit on 2026-12-22.
+
+`make cia` needs [makerom](https://github.com/3DSGuy/Project_CTR/releases) on your `PATH` (tested
+with 0.19.0). It contains Nintendo development keys. Install it yourself: never commit it or a `.cia` to
+this repo, and do not add it to CI.
+
+```sh
+make -C app cia
+```
+
+Copy `app/cgs-3ds-dev.cia` to the SD card, install it from DevMenu's **SDMC** tab, then launch it
+from the **Program** tab.
+
+The HOME Menu banner is prebuilt. To change it, edit `app/meta/banner.png` and regenerate it with
+[bannertool](https://github.com/carstene1ns/3ds-bannertool):
+`bannertool makebanner -i banner.png -a silence.wav -o banner.bnr`.
+
+These builds use a pre-signed permission set (`app:4`) that cannot be extended. It limits the app
+to 64 MB of memory.
+
+## Homebrew Launcher consoles
+
+Consoles running custom firmware use the `.3dsx` instead:
+
+- Copy `cgs-3ds.3dsx` to `sdmc:/3ds/` and start it from the Homebrew Launcher, or
+- Open the Homebrew Launcher, press **Y** to wait for 3dslink, then run `make -C app run`
+  (or `3dslink app/cgs-3ds.3dsx -a <console IP>`) on the PC. The PC and console must be on the
+  same network.
