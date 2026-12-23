@@ -3,29 +3,39 @@
 # Builds the cgs-3ds client as a .3dsx (Homebrew Launcher / 3dslink / emulator).
 #   make          build cgs-3ds.3dsx
 #   make cia      build cgs-3ds-dev.cia, signed for development consoles (needs makerom)
-#   make run      send it to a console running the Homebrew Launcher (3dslink)
+#   make send IP=<console>   build the .cia and send it over Wi-Fi to CGS Receiver
+#   make run      send the .3dsx to a console running the Homebrew Launcher (3dslink)
 #   make clean    remove build output
 #
 # Compiles with devkitPro if DEVKITARM is set, otherwise in the devkitpro/devkitarm Docker image.
 
-TARGET      := cgs-3ds
+# Repo root, also when ../receiver/Makefile includes this file.
+ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
+META := $(ROOT)/app/meta
+
+TARGET      ?= cgs-3ds
 BUILD       := build
 SOURCES     := source
 INCLUDES    :=
 
-APP_TITLE       := Card Game Simulator
-APP_DESCRIPTION := Card Game Simulator for Nintendo 3DS (homebrew)
+APP_TITLE       ?= Card Game Simulator
+APP_DESCRIPTION ?= Card Game Simulator for Nintendo 3DS (homebrew)
 APP_AUTHOR      := Finol Digital
+
+CIA_TITLE     ?= CGS3DS
+CIA_CODE      ?= CTR-P-CGSD
+CIA_UNIQUE_ID ?= 0xFF4C6
 
 # Needed by `make cia`; not part of devkitPro. See docs/DEVELOPMENT.md.
 MAKEROM ?= makerom
 
-.PHONY: all cia clean run
+.PHONY: all cia clean run send
 
 ifeq ($(strip $(DEVKITARM)),)
 
 all:
-	docker run --rm -u $$(id -u):$$(id -g) -v "$(CURDIR)":/src -w /src devkitpro/devkitarm make
+	docker run --rm -u $$(id -u):$$(id -g) -v "$(ROOT)":/src \
+		-w "/src/$(notdir $(CURDIR))" devkitpro/devkitarm make
 
 else
 
@@ -78,9 +88,15 @@ endif
 
 # makerom runs on the host, not in the container.
 cia: all
-	$(MAKEROM) -f cia -target d -desc app:4 -rsf meta/cia.rsf -elf $(BUILD)/$(TARGET).elf \
-		-icon $(BUILD)/$(TARGET).smdh -banner meta/banner.bnr -o $(TARGET)-dev.cia
+	$(MAKEROM) -f cia -target d -desc app:4 -rsf $(META)/cia.rsf \
+		-DCIA_TITLE=$(CIA_TITLE) -DCIA_CODE=$(CIA_CODE) -DCIA_UNIQUE_ID=$(CIA_UNIQUE_ID) \
+		-elf $(BUILD)/$(TARGET).elf -icon $(BUILD)/$(TARGET).smdh -banner $(META)/banner.bnr \
+		-o $(TARGET)-dev.cia
 	@echo built ... $(TARGET)-dev.cia
+
+send: cia
+	$(if $(IP),,$(error Usage: make send IP=<address shown by CGS Receiver>))
+	curl --fail-with-body --connect-timeout 5 -T $(TARGET)-dev.cia http://$(IP):8000/
 
 run: all
 	3dslink $(TARGET).3dsx
