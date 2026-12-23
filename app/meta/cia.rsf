@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# Used by `make cia`. Permissions come from makerom's `app:4` template.
+BasicInfo:
+  Title: "CGS3DS"
+  ProductCode: "CTR-P-CGSD"
+  Logo: Homebrew
+TitleInfo:
+  Category: Application
+  UniqueId: 0xFF4C6
+Option:
+  UseOnSD: true
+  EnableCompress: true
+  EnableCrypt: true
+SystemControlInfo:
+  StackSize: 0x40000

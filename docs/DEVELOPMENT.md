@@ -6,10 +6,11 @@ How to build the 3DS client (`app/`) and run it in an emulator or on hardware.
 
 The client is built with devkitPro: devkitARM, libctru and citro2d/citro3d.
 
-**Option A: Docker (no install).** This is what CI uses.
+**Option A: Docker (no install).** If `DEVKITARM` is not set, the Makefile compiles in the
+`devkitpro/devkitarm` image, which is also what CI uses:
 
 ```sh
-docker run --rm -u $(id -u):$(id -g) -v "$PWD":/src -w /src/app devkitpro/devkitarm make
+make -C app
 ```
 
 **Option B: native install.** Follow the
@@ -22,7 +23,7 @@ export DEVKITPRO=/opt/devkitpro DEVKITARM=/opt/devkitpro/devkitARM   # add to yo
 make -C app
 ```
 
-Either option produces `app/cgs-3ds.3dsx`. Every push and pull request also builds it in
+Either option produces `app/cgs-3ds.3dsx`. Every push to `main` and every pull request also builds it in
 GitHub Actions; download it from the run's **Artifacts**.
 
 ## Emulator (Azahar)
@@ -48,9 +49,32 @@ LIBGL_ALWAYS_SOFTWARE=1 ./azahar.AppImage app/cgs-3ds.3dsx
 
 Or switch the renderer to Vulkan or Software in **Emulation > Configure > Graphics**.
 
-## Hardware
+## Development console
 
-Once the console runs the Homebrew Launcher (see PLAN.md, Phase 0):
+A development unit that boots into CTR DevMenu can install dev-signed `.cia` files directly. No
+custom firmware is needed. This was confirmed on the New 2DS XL dev unit on 2026-12-22.
+
+`make cia` needs [makerom](https://github.com/3DSGuy/Project_CTR/releases) on your `PATH` (tested
+with 0.19.0). It contains Nintendo development keys. Install it yourself: never commit it or a `.cia` to
+this repo, and do not add it to CI.
+
+```sh
+make -C app cia
+```
+
+Copy `app/cgs-3ds-dev.cia` to the SD card, install it from DevMenu's **SDMC** tab, then launch it
+from the **Program** tab.
+
+The HOME Menu banner is prebuilt. To change it, edit `app/meta/banner.png` and regenerate it with
+[bannertool](https://github.com/carstene1ns/3ds-bannertool):
+`bannertool makebanner -i banner.png -a silence.wav -o banner.bnr`.
+
+These builds use a pre-signed permission set (`app:4`) that cannot be extended. It limits the app
+to 64 MB of memory.
+
+## Homebrew Launcher consoles
+
+Consoles running custom firmware use the `.3dsx` instead:
 
 - Copy `cgs-3ds.3dsx` to `sdmc:/3ds/` and start it from the Homebrew Launcher, or
 - Open the Homebrew Launcher, press **Y** to wait for 3dslink, then run `make -C app run`
