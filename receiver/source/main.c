@@ -25,7 +25,9 @@
 #define SOC_SIZE 0x100000
 #define HEADER_MAX 2048
 #define NAME_MAX_LEN 64
-#define CHUNK 0x8000
+#define CHUNK 0x10000
+#define RECV_BUFFER 0x8000
+#define UI_INTERVAL_MS 100
 #define IDLE_TIMEOUT_MS 10000
 #define TMP_PATH "sdmc:/cgs-receiver.part"
 
@@ -50,18 +52,27 @@ static void setNonBlocking(int fd)
 }
 
 // Like recv(), but keeps the UI alive. Returns 0 on close, -1 on error,
-// timeout or cancel.
+// timeout or cancel. pump() waits for the next frame, so it runs only every
+// UI_INTERVAL_MS; calling it whenever no data is ready would throttle transfers.
 static int recvSome(int fd, void *buf, size_t len)
 {
+    static u64 lastPump;
     u64 start = osGetTime();
     for (;;) {
+        u64 now = osGetTime();
+        if (now - start > IDLE_TIMEOUT_MS)
+            return -1;
+        if (now - lastPump >= UI_INTERVAL_MS) {
+            lastPump = now;
+            if (!pump())
+                return -1;
+        }
         int n = recv(fd, buf, len, 0);
         if (n >= 0)
             return n;
         if (errno != EAGAIN && errno != EWOULDBLOCK)
             return -1;
-        if (osGetTime() - start > IDLE_TIMEOUT_MS || !pump())
-            return -1;
+        svcSleepThread(1000000); // 1 ms
     }
 }
 
@@ -120,26 +131,35 @@ static bool validName(const char *name)
     return true;
 }
 
-static bool receiveBody(int fd, FILE *file, const u8 *early, u32 earlyLen, u32 size)
+// Writes the SD card in whole chunks, since small writes are slow. Adds the
+// time spent writing to *sdMs.
+static bool receiveBody(int fd, FILE *file, const u8 *early, u32 earlyLen, u32 size, u32 *sdMs)
 {
-    if (earlyLen > size)
-        earlyLen = size;
-    if (fwrite(early, 1, earlyLen, file) != earlyLen)
-        return false;
-
-    u32 done = earlyLen;
+    u32 fill = earlyLen < size ? earlyLen : size;
+    memcpy(s_chunk, early, fill); // HEADER_MAX < CHUNK
+    u32 done = fill;
     int shown = -1;
-    while (done < size) {
-        u32 want = size - done < CHUNK ? size - done : CHUNK;
-        int n = recvSome(fd, s_chunk, want);
-        if (n <= 0 || fwrite(s_chunk, 1, n, file) != (size_t)n)
-            return false;
-        done += n;
+    for (;;) {
+        if (fill == CHUNK || done == size) {
+            u64 start = osGetTime();
+            if (fwrite(s_chunk, 1, fill, file) != fill)
+                return false;
+            *sdMs += osGetTime() - start;
+            fill = 0;
+        }
         int percent = (int)((u64)done * 100 / size);
         if (percent != shown) {
             shown = percent;
             printf("\r%3d%%  %lu / %lu KB", percent, done / 1024, size / 1024);
         }
+        if (done == size)
+            break;
+        u32 room = CHUNK - fill;
+        int n = recvSome(fd, s_chunk + fill, size - done < room ? size - done : room);
+        if (n <= 0)
+            return false;
+        fill += n;
+        done += n;
     }
     printf("\n");
     return true;
@@ -185,7 +205,11 @@ static void handleClient(int fd)
         reply(fd, "500 Internal Server Error", "Cannot write to the SD card");
         return;
     }
-    bool ok = receiveBody(fd, file, early, earlyLen, size);
+    setvbuf(file, NULL, _IONBF, 0); // receiveBody() already batches writes
+    u64 start = osGetTime();
+    u32 sdMs = 0;
+    bool ok = receiveBody(fd, file, early, earlyLen, size, &sdMs);
+    u32 totalMs = osGetTime() - start;
     ok = fclose(file) == 0 && ok;
 
     // Replace the old build only once the new one is complete.
@@ -200,7 +224,11 @@ static void handleClient(int fd)
         reply(fd, "500 Internal Server Error", "Transfer failed");
         return;
     }
-    reply(fd, "201 Created", "Saved. Press START, then install it from SDMC.");
+    char saved[128];
+    snprintf(saved, sizeof saved,
+             "Saved %lu KB in %lu ms (SD card %lu ms).\nPress START, then install it from SDMC.",
+             size / 1024, totalMs, sdMs);
+    reply(fd, "201 Created", saved);
 }
 
 static int openListener(void)
@@ -280,6 +308,8 @@ static void serve(void)
         if (client < 0)
             continue;
         setNonBlocking(client);
+        int window = RECV_BUFFER;
+        setsockopt(client, SOL_SOCKET, SO_RCVBUF, &window, sizeof window);
         handleClient(client);
         shutdown(client, SHUT_RDWR);
         close(client);
@@ -291,11 +321,33 @@ static void serve(void)
     free(socBuffer);
 }
 
+// Reports SD access up front, before a transfer depends on it.
+static void checkSd(void)
+{
+    FS_Archive sd;
+    Result rc = FSUSER_OpenArchive(&sd, ARCHIVE_SDMC, fsMakePath(PATH_EMPTY, ""));
+    if (R_FAILED(rc)) {
+        printf("SD card: cannot open (%08lX)\n", rc);
+        return;
+    }
+    FS_Path path = fsMakePath(PATH_ASCII, "/cgs-receiver.part");
+    FSUSER_DeleteFile(sd, path);
+    rc = FSUSER_CreateFile(sd, path, 0, 16);
+    FSUSER_DeleteFile(sd, path);
+    FSUSER_CloseArchive(sd);
+    if (R_FAILED(rc))
+        printf("SD card: cannot write (%08lX)\n", rc);
+    else
+        printf("SD card: OK\n");
+}
+
 int main(void)
 {
+    osSetSpeedupEnable(true); // no effect on original models
     gfxInitDefault();
     consoleInit(GFX_TOP, NULL);
     printf("CGS Receiver\n\n");
+    checkSd();
     acInit();
     serve();
     acExit();

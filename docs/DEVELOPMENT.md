@@ -78,6 +78,17 @@ in the console. The console needs a saved Wi-Fi connection (2.4 GHz, WPA2 or old
 It accepts uploads from anyone on the network while it is open, so close it when done. It only
 writes `.cia` files to the SD card root and never installs them.
 
+The receiver can also update itself: with it open, run `make -C receiver send IP=<address>`, then
+install `cgs-receiver-dev.cia` the same way.
+
+### If imports fail
+
+If DevMenu says "This cia is invalid" (seen with `0xC8A04573` and `0xC8804478`), first check that the
+file on the card matches the one on the PC (`sha256sum`). If it does, try a build that installed
+before. If that fails too, suspect the SD card: back it up and reformat it as FAT32, which fixed
+this on our unit. The exact cause was not found, but the card had once been swapped while the
+console was on, so always power the console off before removing or inserting it.
+
 ### Banner and limits
 
 The HOME Menu banner is prebuilt. To change it, edit `app/meta/banner.png` and regenerate it with
