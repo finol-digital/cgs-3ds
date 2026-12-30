@@ -1,0 +1,30 @@
+name: Converter
+
+on:
+  push:
+    branches: [main]
+    paths: [tools/**, .github/workflows/converter.yml]
+  pull_request:
+    paths: [tools/**, .github/workflows/converter.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  converter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # CGS's built-in games, pinned so changes there cannot break this build.
+      - uses: actions/checkout@v4
+        with:
+          repository: finol-digital/Card-Game-Simulator
+          ref: c2eb224ffd967d322ce1e9384a0b12ab034a0455
+          path: cgs
+          sparse-checkout: Assets/StreamingAssets
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tools/converter.tests
+        env:
+          CGS_GAMES_DIR: ${{ github.workspace }}/cgs/Assets/StreamingAssets

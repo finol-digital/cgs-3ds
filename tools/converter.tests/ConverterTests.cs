@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: MIT
+using SkiaSharp;
+
+namespace Cgs3ds.Converter.Tests;
+
+/// <summary>Converts a small made-up game.</summary>
+public sealed class ConverterTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("cgs3ds-test").FullName;
+
+    private const string Definition = """
+        {
+          "name": "Test Game", "autoUpdateUrl": "https://example.com/cgs.json", "cardSize": { "x": 2, "y": 3 },
+          "cardBackFaceImageUrls": [{ "id": "ALT", "url": "https://example.com/ALT.png" }],
+          "cardProperties": [
+            { "name": "kind", "type": "stringEnum" },
+            { "name": "power", "type": "integer", "display": "Power", "displayEmpty": "-" },
+            { "name": "tags", "type": "stringList" }
+          ],
+          "enums": [{ "property": "kind", "values": { "0x1": "Fire", "0x2": "Water" } }],
+          "deckUrls": [{ "name": "Starter", "url": "https://example.com/Starter.txt" }],
+          "gameStartDecks": [{ "name": "Starter", "url": "https://example.com/Starter.txt" }]
+        }
+        """;
+
+    private const string Cards = """
+        [
+          { "id": "z", "name": "Zebra", "set": "S1", "kind": "0x3", "power": 5, "tags": ["a", "b"] },
+          { "id": "p", "name": "Pokémon é", "set": "S1", "kind": "0x2", "backs": ["", "ALT"] },
+          { "id": "r1", "name": "Ant (Red)", "set": "S1", "kind": "0x1", "power": "2020-01-01T00:00:00Z" },
+          { "id": "a2", "name": "Ant", "set": "S2" },
+          { "id": "a1", "name": "Ant", "set": "S1" }
+        ]
+        """;
+
+    public ConverterTests()
+    {
+        Write("cgs.json", Definition);
+        Write("AllCards.json", Cards);
+        Write("AllSets.json", """[{ "code": "S1", "name": "First Set" }]""");
+        Write("decks/Starter.txt", "\uFEFF### Starter\r\n3 Zebra\r\n2x Pokémon é <ALT>\r\n1 Ant (S2)\r\nAnt (Red)\r\n4 [p]\r\n");
+        foreach (var name in new[] { "CardBack", "Banner", "backs/ALT", "sets/S1/z", "sets/S1/p", "sets/S1/r1", "sets/S1/a1", "sets/S2/a2" })
+            Image(name);
+    }
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private void Write(string name, string text)
+    {
+        var path = Path.Combine(_folder, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+    }
+
+    private void Image(string name)
+    {
+        var path = Path.Combine(_folder, name + ".png");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var bitmap = new SKBitmap(20, 30);
+        bitmap.Erase(SKColors.White);
+        using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        File.WriteAllBytes(path, data.ToArray());
+    }
+
+    private PackReader Convert(int expectedWarnings = 0)
+    {
+        var game = GameLoader.Load(_folder);
+        Assert.Equal(expectedWarnings, game.Warnings.Count);
+        return new PackReader(PackWriter.Write(game));
+    }
+
+    [Fact]
+    public void CardsAreSortedByNameWithOneCardPerBack()
+    {
+        var pack = Convert();
+        Assert.Equal(["a1", "a2", "r1", "p", "p.ALT", "z"], pack.Cards.Select(card => card.Id));
+        Assert.Equal([uint.MaxValue, 0u], pack.Cards.Where(card => card.Name == "Pokémon é").Select(card => card.Back));
+        Assert.Equal(pack.Cards[3].Image, pack.Cards[4].Image);
+        Assert.Equal("ALT", pack.Backs.Single().Id);
+        Assert.Equal([4u, 3, 2, 1, 1, 0], pack.Cards.Select(card => card.Order));
+    }
+
+    [Fact]
+    public void PropertiesHoldTheTextToShow()
+    {
+        var pack = Convert();
+        string[] Of(string id) => pack.Properties(pack.Cards.Single(card => card.Id == id));
+        Assert.Equal(["Fire | Water", "5", "a | b"], Of("z"));
+        Assert.Equal(["Water", "-", ""], Of("p.ALT"));
+        Assert.Equal("2020-01-01T00:00:00Z", Of("r1")[1]);
+    }
+
+    [Fact]
+    public void SetsMissingFromAllSetsAreAdded() =>
+        Assert.Equal([("S1", "First Set"), ("S2", "S2")], Convert().Sets);
+
+    [Fact]
+    public void DecksResolveToCards() =>
+        Assert.Equal([("z", 3u), ("p.ALT", 2u), ("a2", 1u), ("r1", 1u), ("p", 4u)],
+            Convert().Decks["Starter"].Select(entry => (entry.Card.Id, entry.Count)));
+
+    [Fact]
+    public void MetadataHasTheGameAndItsImages()
+    {
+        var pack = Convert();
+        Assert.Equal("Test Game@example.com", (string?)pack.Meta["id"]);
+        Assert.Equal(3, (int)pack.Meta["cardSize"]!["y"]!);
+        Assert.Equal(["Starter"], pack.Meta["gameStartDecks"]!.Select(deck => (string?)deck));
+        Assert.Equal(0, (int)pack.Meta["images"]!["cardBack"]!);
+        Assert.Null(pack.Meta["images"]!["playMat"]);
+    }
+
+    [Fact]
+    public void SameInputGivesSamePack() =>
+        Assert.Equal(PackWriter.Write(GameLoader.Load(_folder)), PackWriter.Write(GameLoader.Load(_folder)));
+
+    [Fact]
+    public void MissingImageAndUnknownDeckCardAreWarnings()
+    {
+        File.Delete(Path.Combine(_folder, "sets/S1/z.png"));
+        Write("decks/Starter.txt", "1 Zebra\n1 Nobody\n");
+        var pack = Convert(expectedWarnings: 2);
+        Assert.Equal(uint.MaxValue, pack.Cards.Single(card => card.Id == "z").Image);
+        Assert.Single(pack.Decks["Starter"]);
+    }
+
+    [Fact]
+    public void ImagesOutsideTheGameFolderAreNotRead()
+    {
+        var outside = _folder + ".png";
+        File.WriteAllBytes(outside, []);
+        try
+        {
+            Write("AllCards.json", $$"""[{ "id": "../../../{{Path.GetFileName(_folder)}}", "name": "Zebra", "set": "S1" }]""");
+            Write("decks/Starter.txt", "1 Zebra");
+            Assert.Equal(uint.MaxValue, Convert(expectedWarnings: 1).Cards.Single().Image);
+        }
+        finally
+        {
+            File.Delete(outside);
+        }
+    }
+
+    [Fact]
+    public void UnsupportedFeaturesAndBadInputFailClearly()
+    {
+        Write("AllCards.json", """[{ "name": "No id" }]""");
+        Assert.Contains("card 1", Assert.Throws<ConversionException>(() => GameLoader.Load(_folder)).Message);
+        Write("AllCards.json", "[{");
+        Assert.Throws<ConversionException>(() => GameLoader.Load(_folder));
+        Write("cgs.json", """{ "name": "X", "cardSetsInList": true }""");
+        Assert.Contains("cardSetsInList", Assert.Throws<ConversionException>(() => GameLoader.Load(_folder)).Message);
+    }
+
+    [Fact]
+    public void UnreadableImageNamesTheFile()
+    {
+        Write("sets/S1/z.png", "not an image");
+        Assert.Contains("z.png", Assert.Throws<ConversionException>(() => PackWriter.Write(GameLoader.Load(_folder))).Message);
+    }
+}

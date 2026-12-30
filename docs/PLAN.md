@@ -66,13 +66,15 @@ cgs-3ds/
 Big games (thousands of cards and large JSON files) cannot be parsed or held in
 memory on the 3DS, so the converter does the heavy work:
 
-- `pack.json`: game metadata from `cgs.json` that the client needs (card size,
-  play mat, zones, deck formats, properties to show, game rules for counters/dice, and so on).
-- `cards.idx` plus `cards.dat`: binary card index sorted for search by name and
-  set, loaded in pages instead of all at once.
-- `img/<id>.t3x`: one texture per card with a thumbnail (about 64×89) and a zoom size (about 256×358). Card backs, play mat and banner are converted the same way.
-- `decks/`: the game's built-in decks, unchanged from CGS.
-- A version and source hash so packs can be regenerated and cached.
+- Game metadata from `cgs.json` that the client needs (card size, play mat, zones, properties to
+  show, and so on).
+- A binary card index sorted by name, readable in pages instead of all at once.
+- Two textures per card: a thumbnail (up to 64×128) and a zoom size (up to 256×512). Card backs,
+  play mat and banner are converted the same way.
+- The game's built-in decks, already resolved to cards.
+- A version and content hash.
+
+This is one `.cgspack` file per game, specified in [PACK_FORMAT.md](PACK_FORMAT.md).
 
 Packs are delivered by SD card copy, or downloaded on the device from a static
 host (GitHub Pages or a Cloudflare R2 bucket next to `www.cardgamesimulator.com`).
@@ -84,7 +86,7 @@ catalog, so any game would have a ready-made pack.
 - Rendering with citro2d. Top screen: zoomed card, table overview, scoreboard.
   Bottom screen: hand, selected zone, menus (touch plus D-pad/Circle Pad).
 - Image cache: a fixed-size LRU of GPU textures, filled in the background on a
-  worker thread from SD (`img/*.t3x`).
+  worker thread from the pack on SD.
 - Game logic modeled on CGS's table model: board/play mat, card zones,
   stacks, cards (face up/down, rotation, owner), counters, dice.
 - Decks: import and export CGS deck text formats.
