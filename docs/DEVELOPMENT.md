@@ -23,7 +23,18 @@ export DEVKITPRO=/opt/devkitpro DEVKITARM=/opt/devkitpro/devkitARM   # add to yo
 make -C app
 ```
 
-Either option produces `app/cgs-3ds.3dsx`. Every push to `main` and every pull request also builds it in
+**Option C: native, copied from the Docker image.** Needs Docker only once, no root access, and gives
+exactly the tools CI uses. To update, delete the folder, `docker pull devkitpro/devkitarm` and repeat.
+
+```sh
+id=$(docker create devkitpro/devkitarm)
+docker cp $id:/opt/devkitpro ~/.local/share/devkitpro && docker rm $id
+export DEVKITPRO=~/.local/share/devkitpro DEVKITARM=~/.local/share/devkitpro/devkitARM   # add to your shell profile
+```
+
+Run `make -C app clean` when switching between Docker and native builds.
+
+Any option produces `app/cgs-3ds.3dsx`. Every push to `main` and every pull request also builds it in
 GitHub Actions; download it from the run's **Artifacts**.
 
 ## Versions
