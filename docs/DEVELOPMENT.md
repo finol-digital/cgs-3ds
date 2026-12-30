@@ -33,8 +33,8 @@ Development happens on the emulator first (PLAN.md, D5).
 1. Download Azahar from its [releases page](https://github.com/azahar-emu/azahar/releases)
    (`azahar.AppImage` on Linux) and `chmod +x` it.
 2. Run the app: `./azahar.AppImage app/cgs-3ds.3dsx`, or use **File > Load File**.
-3. Controls in the hello world: **A** flips the card, click or drag on the bottom screen to move
-   it (the mouse is the stylus), **START** exits. Azahar's default keyboard mapping is in
+3. The app lists the game packs on the SD card (see [Game packs](#game-packs)). Buttons are shown on
+   screen, and the mouse is the stylus. Azahar's default keyboard mapping is in
    **Emulation > Configure > Controls**.
 
 Azahar has no system files by default. That is fine for `.3dsx` homebrew, which uses only
@@ -76,7 +76,7 @@ in the console. The console needs a saved Wi-Fi connection (2.4 GHz, WPA2 or old
 3. Press **START** to return to DevMenu and install `cgs-3ds-dev.cia` from **SDMC**.
 
 It accepts uploads from anyone on the network while it is open, so close it when done. It only
-writes `.cia` files to the SD card root and never installs them.
+writes `.cia` files to the SD card root and game packs to `cgs-3ds/`, and never installs anything.
 
 The receiver can also update itself: with it open, run `make -C receiver send IP=<address>`, then
 install `cgs-receiver-dev.cia` the same way.
@@ -122,5 +122,22 @@ This writes `packs/Standard-Playing-Cards.cgspack`. Missing images and unknown d
 reported as warnings. Games using features that are not supported yet are refused, with the reason.
 Do not commit packs or game images to this repo.
 
+To view a pack, put it in the SD card's `cgs-3ds` folder. CGS Receiver does that when you send one:
+
+```sh
+curl -T packs/Standard-Playing-Cards.cgspack http://<console IP>:8000/
+```
+
+In Azahar, the SD card is `~/.local/share/azahar-emu/sdmc` on Linux.
+
 Run the tests with `dotnet test tools/converter.tests`. Set `CGS_GAMES_DIR` to the
 `StreamingAssets` folder to include the ones that convert the built-in games.
+
+## Testing the app
+
+- `app/tests/pack_test.c` tests the pack reader on the PC, including with damaged packs. The file
+  says how to run it.
+- `make -C app clean && make -C app SELFTEST=1` builds a version that plays a fixed script with the
+  three built-in games, saves screenshots to `cgs-3ds/shot-*.ppm` on the SD card, then exits. Run
+  `make -C app clean` again afterwards.
+- **SELECT** in the app shows frame times, image load time and free memory.

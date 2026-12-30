@@ -1,11 +1,11 @@
-name: Converter
+name: Converter and packs
 
 on:
   push:
     branches: [main]
-    paths: [tools/**, .github/workflows/converter.yml]
+    paths: [tools/**, app/**, .github/workflows/converter.yml]
   pull_request:
-    paths: [tools/**, .github/workflows/converter.yml]
+    paths: [tools/**, app/**, .github/workflows/converter.yml]
 
 permissions:
   contents: read
@@ -28,3 +28,11 @@ jobs:
       - run: dotnet test tools/converter.tests
         env:
           CGS_GAMES_DIR: ${{ github.workspace }}/cgs/Assets/StreamingAssets
+      - name: Test the app's pack reader with converted games
+        run: |
+          for game in cgs/Assets/StreamingAssets/*@www.cardgamesimulator.com; do
+            dotnet run --project tools/converter -- "$game"
+          done
+          cc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -o pack_test app/tests/pack_test.c app/source/pack.c
+          ./pack_test packs/*.cgspack

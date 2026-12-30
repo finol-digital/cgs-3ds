@@ -4,7 +4,7 @@
 
 TARGET          := cgs-receiver
 APP_TITLE       := CGS Receiver
-APP_DESCRIPTION := Receives cgs-3ds builds over Wi-Fi
+APP_DESCRIPTION := Receives cgs-3ds builds and games over Wi-Fi
 CIA_TITLE       := CGSRECV
 CIA_CODE        := CTR-P-CGSR
 CIA_UNIQUE_ID   := 0xFF4C7
