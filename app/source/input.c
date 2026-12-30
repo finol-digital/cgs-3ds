@@ -29,7 +29,7 @@ bool selfTestFrame(void)
 
 // Keys last one frame and drags twenty; keys of a touch are held throughout it. Each step then
 // waits for images to load before the screenshot. The script expects the three built-in games,
-// listed alphabetically.
+// in alphabetical order.
 typedef struct {
     const char *name; // of the screenshot
     u32 keys;
@@ -39,15 +39,20 @@ typedef struct {
 } Step;
 
 static const Step s_script[] = {
-    {.name = "list"},
+    {.name = "menu"},
+    {.name = "menu-wrapped", .keys = KEY_LEFT},
+    {.name = "menu-dragging", .x = 160, .y = 80, .dragX = -45, .hold = true},
+    {.name = "menu-swiped"}, // the touch ends, back at the first game
+    {.name = "menu-side-tapped", .x = 290, .y = 80},
+    {.name = "menu-first", .x = 30, .y = 80},
     {.name = "dominoes", .keys = KEY_Y},
     {.name = "dominoes-right", .keys = KEY_RIGHT},
     {.name = "", .keys = KEY_B},
-    {.name = "", .keys = KEY_DOWN},
+    {.name = "", .keys = KEY_RIGHT},
     {.name = "mahjong", .keys = KEY_Y},
     {.name = "", .keys = KEY_B},
-    {.name = "", .keys = KEY_DOWN},
-    {.name = "", .keys = KEY_Y},
+    {.name = "", .keys = KEY_R},
+    {.name = "", .x = 80, .y = 194}, // Cards Explorer
     {.name = "standard-card-tapped", .x = 200, .y = 80},
     {.name = "standard-scrolled", .x = 200, .y = 200, .dragY = -150},
     {.name = "standard-back", .keys = KEY_Y},
@@ -59,7 +64,7 @@ static const Step s_script[] = {
     {.name = "", .keys = KEY_B},
     {.name = "", .keys = KEY_B},
 
-    {.name = "table-dealt", .x = 100, .y = 130}, // third row of the list
+    {.name = "table-dealt", .x = 240, .y = 194}, // Single-player
     {.name = "table-drew", .keys = KEY_A},
     {.name = "table-dragging", .x = 30, .y = 40, .dragX = 100, .dragY = 30, .hold = true},
     {.name = "table-dragged"}, // the touch ends
@@ -94,16 +99,18 @@ static const Step s_script[] = {
     {.name = "table-die-removed", .keys = KEY_X},
     {.name = "", .keys = KEY_START},
     {.name = "table-left", .x = 160, .y = 215},
-    {.name = "table-continued", .x = 100, .y = 130},
+    {.name = "table-continued", .x = 160, .y = 80},
     {.name = "", .keys = KEY_B},
     {.name = "table-decks", .x = 160, .y = 177},
     {.name = "table-other-deck", .x = 160, .y = 101}, // the second of four rows, from y = 44
     {.name = "", .keys = KEY_START},
     {.name = "", .x = 160, .y = 215},
-    {.name = "table-mahjong", .x = 100, .y = 80},
+    {.name = "", .keys = KEY_LEFT},
+    {.name = "table-mahjong", .keys = KEY_A},
     {.name = "", .keys = KEY_START},
     {.name = "", .x = 160, .y = 215},
-    {.name = "table-dominoes", .x = 100, .y = 40},
+    {.name = "", .keys = KEY_LEFT},
+    {.name = "table-dominoes", .keys = KEY_A},
     {.name = "table-dominoes-played", .x = 160, .y = 205, .dragY = -120},
     {.name = "table-dominoes-stats", .keys = KEY_SELECT},
 };

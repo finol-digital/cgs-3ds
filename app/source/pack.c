@@ -59,6 +59,17 @@ static bool inside(const PackSection *section, uint32_t offset, uint32_t length)
     return offset <= section->length && length <= section->length - offset;
 }
 
+static bool validImages(const Pack *pack)
+{
+    for (uint32_t i = 0; i < pack->imageCount; i++) {
+        const PackImage *image = &pack->images[i];
+        if (!inside(&pack->thumbs, image->thumbOffset, image->thumbLength) ||
+            !inside(&pack->zooms, image->zoomOffset, image->zoomLength))
+            return false;
+    }
+    return true;
+}
+
 static bool validRecords(const Pack *pack)
 {
     // The last string's end also ends the section, so any offset inside it is a proper string.
@@ -89,16 +100,10 @@ static bool validRecords(const Pack *pack)
     for (uint32_t i = 0; i < pack->deckCardCount; i++)
         if (pack->deckCards[i].card >= pack->cardCount)
             return false;
-    for (uint32_t i = 0; i < pack->imageCount; i++) {
-        const PackImage *image = &pack->images[i];
-        if (!inside(&pack->thumbs, image->thumbOffset, image->thumbLength) ||
-            !inside(&pack->zooms, image->zoomOffset, image->zoomLength))
-            return false;
-    }
-    return true;
+    return validImages(pack);
 }
 
-static const char *load(Pack *pack)
+static const char *load(Pack *pack, bool coverOnly)
 {
     Header header;
     if (!readAt(pack->file, 0, &header, sizeof header) || memcmp(header.magic, "CGSP", 4) != 0)
@@ -135,6 +140,16 @@ static const char *load(Pack *pack)
     pack->thumbs = sections[THMB];
     pack->zooms = sections[ZOOM];
     pack->metaLength = sections[META].length;
+    pack->imageCount = sections[IMGS].count;
+
+    uint32_t budget = PACK_MAX_INDEX_SIZE;
+    const char *error;
+    if ((error = loadSection(pack, &sections[META], 0, &budget, (const void **)&pack->meta)) ||
+        (error = loadSection(pack, &sections[IMGS], sizeof(PackImage), &budget, (const void **)&pack->images)))
+        return error;
+    if (coverOnly)
+        return validImages(pack) ? NULL : "The pack is damaged (records)";
+
     pack->stringsLength = sections[STRS].length;
     pack->setCount = sections[SETS].count;
     pack->backCount = sections[BACK].count;
@@ -142,37 +157,42 @@ static const char *load(Pack *pack)
     pack->rowCount = sections[PROP].count;
     pack->deckCount = sections[DECK].count;
     pack->deckCardCount = sections[DCRD].count;
-    pack->imageCount = sections[IMGS].count;
     uint32_t rowSize = pack->rowCount ? sections[PROP].length / pack->rowCount : 0;
     if (rowSize % 4 != 0 || (uint64_t)rowSize * pack->rowCount != sections[PROP].length)
         return "The pack is damaged (properties)";
     pack->propertyCount = rowSize / 4;
 
-    uint32_t budget = PACK_MAX_INDEX_SIZE;
-    const char *error;
-    if ((error = loadSection(pack, &sections[META], 0, &budget, (const void **)&pack->meta)) ||
-        (error = loadSection(pack, &sections[STRS], 0, &budget, (const void **)&pack->strings)) ||
+    if ((error = loadSection(pack, &sections[STRS], 0, &budget, (const void **)&pack->strings)) ||
         (error = loadSection(pack, &sections[SETS], sizeof(PackSet), &budget, (const void **)&pack->sets)) ||
         (error = loadSection(pack, &sections[BACK], sizeof(PackBack), &budget, (const void **)&pack->backs)) ||
         (error = loadSection(pack, &sections[CARD], sizeof(PackCard), &budget, (const void **)&pack->cards)) ||
         (error = loadSection(pack, &sections[PROP], 0, &budget, (const void **)&pack->properties)) ||
         (error = loadSection(pack, &sections[DECK], sizeof(PackDeck), &budget, (const void **)&pack->decks)) ||
-        (error = loadSection(pack, &sections[DCRD], sizeof(PackDeckCard), &budget, (const void **)&pack->deckCards)) ||
-        (error = loadSection(pack, &sections[IMGS], sizeof(PackImage), &budget, (const void **)&pack->images)))
+        (error = loadSection(pack, &sections[DCRD], sizeof(PackDeckCard), &budget, (const void **)&pack->deckCards)))
         return error;
     return validRecords(pack) ? NULL : "The pack is damaged (records)";
 }
 
-const char *packOpen(Pack *pack, const char *path)
+static const char *openPack(Pack *pack, const char *path, bool coverOnly)
 {
     memset(pack, 0, sizeof *pack);
     pack->file = fopen(path, "rb");
     if (!pack->file)
         return "The pack could not be opened";
-    const char *error = load(pack);
+    const char *error = load(pack, coverOnly);
     if (error)
         packClose(pack);
     return error;
+}
+
+const char *packOpen(Pack *pack, const char *path)
+{
+    return openPack(pack, path, false);
+}
+
+const char *packOpenCover(Pack *pack, const char *path)
+{
+    return openPack(pack, path, true);
 }
 
 void packClose(Pack *pack)

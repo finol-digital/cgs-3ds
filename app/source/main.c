@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT
 //
-// Lists the game packs on the SD card, and shows all cards of a game: the bottom screen shows the
-// cards, the top screen the selected one. The card table is in play.c.
+// Switches between the main menu (menu.c), the card table (play.c), and the cards of a game, shown
+// here: the bottom screen shows all cards, the top screen the selected one.
 
 #include "game.h"
 #include "images.h"
 #include "input.h"
+#include "menu.h"
 #include "play.h"
 #include "ui.h"
 
 #include <ctype.h>
-#include <dirent.h>
 #include <malloc.h>
 #include <math.h>
 #include <stdlib.h>
@@ -18,28 +18,18 @@
 #include <strings.h>
 #include <sys/stat.h>
 
-#define PACK_DIR "sdmc:/cgs-3ds"
 #ifdef SELFTEST
-#define SAVE_DIR PACK_DIR "/selftest" // away from real games
+#define SAVE_DIR MENU_DIR "/selftest" // away from real games
 #else
-#define SAVE_DIR PACK_DIR "/saves"
+#define SAVE_DIR MENU_DIR "/saves"
 #endif
-#define MAX_PACKS 64
-#define MAX_PATH 256
 
-#define LIST_ROW_H 40
 #define COLUMNS 4
 #define COLUMN_W (BOTTOM_W / COLUMNS)
 #define GAP 8
 
 typedef struct {
-    bool quit, stats;
-    char message[128]; // shown on the game list
-
-    char packs[MAX_PACKS][MAX_PATH]; // file names
-    int packCount, packSelected;
-    Scroll packScroll;
-
+    bool stats;
     bool open;    // whether a game is
     bool playing; // at the table, instead of browsing the cards
     Game game;
@@ -54,35 +44,6 @@ typedef struct {
 } App;
 
 static App s_app;
-// --- Game list ---
-
-static int compareNames(const void *a, const void *b)
-{
-    return strcasecmp(a, b);
-}
-
-static void findPacks(App *app)
-{
-    app->packCount = 0;
-    mkdir(PACK_DIR, 0777);
-    mkdir(SAVE_DIR, 0777);
-    DIR *directory = opendir(PACK_DIR);
-    if (!directory) {
-        snprintf(app->message, sizeof app->message, "The SD card cannot be read");
-        return;
-    }
-    struct dirent *entry;
-    while (app->packCount < MAX_PACKS && (entry = readdir(directory))) {
-        size_t length = strlen(entry->d_name);
-        if (length > 8 && length < MAX_PATH - sizeof PACK_DIR - 1 && entry->d_name[0] != '.' &&
-            strcasecmp(entry->d_name + length - 8, ".cgspack") == 0)
-            strcpy(app->packs[app->packCount++], entry->d_name);
-    }
-    closedir(directory);
-    qsort(app->packs, app->packCount, sizeof *app->packs, compareNames);
-    if (app->packSelected >= app->packCount)
-        app->packSelected = 0;
-}
 
 static bool contains(const char *text, const char *part)
 {
@@ -128,8 +89,8 @@ static void applySearch(App *app)
 
 static void openGame(App *app, bool play)
 {
-    char path[MAX_PATH];
-    snprintf(path, sizeof path, PACK_DIR "/%.200s", app->packs[app->packSelected]);
+    char path[MENU_PATH];
+    snprintf(path, sizeof path, MENU_DIR "/%.200s", menuFile());
     const char *error = gameOpen(&app->game, path);
     if (!error) {
         app->shown = malloc((app->game.pack.cardCount + 1) * sizeof *app->shown);
@@ -138,14 +99,14 @@ static void openGame(App *app, bool play)
             error = "Not enough memory";
         }
     }
-    char save[MAX_PATH];
-    snprintf(save, sizeof save, SAVE_DIR "/%.200s.save", app->packs[app->packSelected]);
+    char save[MENU_PATH];
+    snprintf(save, sizeof save, SAVE_DIR "/%.200s.save", menuFile());
     if (!error && play && (error = playStart(&app->game, save))) {
         free(app->shown);
         app->shown = NULL;
         gameClose(&app->game);
     }
-    snprintf(app->message, sizeof app->message, "%s", error ? error : "");
+    menuSetMessage(error ? error : "");
     if (error)
         return;
 
@@ -166,68 +127,11 @@ static void closeGame(App *app)
         return;
     if (app->playing)
         playSave(); // does nothing if it was saved already
-    imagesSetPack(NULL);
+    menuLoadImages(); // stops using the pack
     gameClose(&app->game);
     free(app->shown);
     app->shown = NULL;
     app->open = false;
-}
-
-static void updateList(App *app, const Input *input)
-{
-    float view = SCREEN_H - BAR_H;
-    int before = app->packSelected;
-    if ((input->repeat & KEY_DOWN) && app->packSelected + 1 < app->packCount)
-        app->packSelected++;
-    if ((input->repeat & KEY_UP) && app->packSelected > 0)
-        app->packSelected--;
-    if (app->packSelected != before)
-        scrollShow(&app->packScroll, app->packSelected * LIST_ROW_H, LIST_ROW_H, view);
-
-    bool choose = input->down & KEY_A;
-    if (scrollTouch(&app->packScroll, input, app->packCount * LIST_ROW_H - view)) {
-        int row = (app->packScroll.startY - BAR_H + app->packScroll.position) / LIST_ROW_H;
-        if (app->packScroll.startY >= BAR_H && row < app->packCount) {
-            app->packSelected = row;
-            choose = true;
-        }
-    }
-    if (input->down & KEY_X)
-        findPacks(app);
-    else if ((choose || (input->down & KEY_Y)) && app->packCount > 0)
-        openGame(app, choose);
-}
-
-static void drawListTop(const App *app)
-{
-    drawText("Card Game Simulator", 20, 20, 0.9f, CLR_TEXT, 0);
-    if (app->packCount == 0)
-        drawText("No games found. Send a game pack with CGS Receiver, or copy it to the cgs-3ds "
-                 "folder on the SD card. Then press X.",
-                 20, 70, 0.6f, CLR_TEXT, TOP_W - 40);
-    else
-        drawText("Choose a game", 20, 70, 0.6f, CLR_TEXT, 0);
-    drawText(app->message, 20, 140, 0.6f, CLR_SELECTED, TOP_W - 40);
-    drawText("A: play   Y: browse cards   X: refresh   START: exit", 20, 212, 0.5f, CLR_DIM, 0);
-}
-
-static void drawListBottom(const App *app)
-{
-    for (int i = 0; i < app->packCount; i++) {
-        float y = floorf(BAR_H + i * LIST_ROW_H - app->packScroll.position);
-        if (y < -LIST_ROW_H || y > SCREEN_H)
-            continue;
-        bool selected = i == app->packSelected;
-        C2D_DrawRectSolid(8, y + 2, 0.5f, BOTTOM_W - 16, LIST_ROW_H - 4, selected ? CLR_SELECTED : CLR_BLANK);
-        char name[40];
-        snprintf(name, sizeof name, "%.*s", (int)strlen(app->packs[i]) - 8, app->packs[i]);
-        for (char *c = name; *c; c++)
-            if (*c == '-')
-                *c = ' ';
-        drawText(name, 18, y + 10, 0.6f, selected ? COLOR(0, 0, 0) : CLR_TEXT, 0);
-    }
-    C2D_DrawRectSolid(0, 0, 0.5f, BOTTOM_W, BAR_H, CLR_BAR);
-    drawText("Games", 6, 2, 0.5f, CLR_TEXT, 0);
 }
 
 // --- Cards ---
@@ -453,8 +357,10 @@ static void updateStats(Stats *stats)
 static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 {
     static Stats stats;
-    findPacks(app);
-    while (aptMainLoop() && !app->quit) {
+    mkdir(MENU_DIR, 0777);
+    mkdir(SAVE_DIR, 0777);
+    menuFindGames();
+    while (aptMainLoop()) {
         Input input;
         inputRead(&input);
         if ((input.down & KEY_START) && !(app->open && app->playing))
@@ -466,8 +372,11 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
                 closeGame(app);
         } else if (app->open)
             updateCards(app, &input);
-        else
-            updateList(app, &input);
+        else {
+            MenuChoice choice = menuUpdate(&input);
+            if (choice != MENU_NONE)
+                openGame(app, choice == MENU_PLAY);
+        }
         updateStats(&stats);
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
@@ -481,7 +390,7 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
         else if (app->open)
             drawCardsTop(app);
         else
-            drawListTop(app);
+            menuDrawTop();
         if (app->stats) {
             C2D_DrawRectSolid(0, 0, 0.5f, TOP_W, 44, C2D_Color32(0, 0, 0, 0xC0));
             drawText(stats.text, 4, 2, 0.42f, CLR_TEXT, 0);
@@ -494,7 +403,7 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
         else if (app->open)
             drawCardsBottom(app);
         else
-            drawListBottom(app);
+            menuDrawBottom();
         C3D_FrameEnd(0);
         if (!selfTestFrame())
             break;

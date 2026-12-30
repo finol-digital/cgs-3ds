@@ -27,6 +27,17 @@ typedef struct {
     uint32_t startDecks[GAME_MAX_START_DECKS]; // decks of the pack
 } Game;
 
+// What the main menu shows of a game. Holds no open file or allocated memory.
+typedef struct {
+    char name[GAME_TEXT];
+    float cardWidth, cardHeight; // inches
+    bool hasCardBack, hasBanner;
+    PackImage cardBack, banner;
+    PackSection thumbs, zooms; // of the pack, where the images are
+} GameCover;
+
+const char *gameReadCover(GameCover *cover, const char *path);
+
 // Returns NULL, or a message saying why the game cannot be used.
 const char *gameOpen(Game *game, const char *path);
 void gameClose(Game *game);

@@ -25,6 +25,59 @@ static float positive(const json_t *value, float fallback)
     return number > 0.01 && number < 1000 ? (float)number : fallback;
 }
 
+// The pack's metadata, or NULL if it is damaged.
+static json_t *parseMeta(const Pack *pack)
+{
+    // The section is padded with NULs.
+    json_t *meta = json_loadb(pack->meta, strnlen(pack->meta, pack->metaLength), 0, NULL);
+    if (json_is_object(meta))
+        return meta;
+    json_decref(meta);
+    return NULL;
+}
+
+static uint32_t metaImage(const Pack *pack, const json_t *meta, const char *name)
+{
+    const json_t *image = json_object_get(json_object_get(meta, "images"), name);
+    json_int_t index = json_integer_value(image);
+    return json_is_integer(image) && index >= 0 && index < pack->imageCount ? (uint32_t)index : PACK_NONE;
+}
+
+static void readCardSize(const json_t *meta, float *width, float *height)
+{
+    const json_t *size = json_object_get(meta, "cardSize");
+    *width = positive(json_object_get(size, "x"), 2.5f);
+    *height = positive(json_object_get(size, "y"), 3.5f);
+}
+
+const char *gameReadCover(GameCover *cover, const char *path)
+{
+    memset(cover, 0, sizeof *cover);
+    Pack pack;
+    const char *error = packOpenCover(&pack, path);
+    if (error)
+        return error;
+    json_t *meta = parseMeta(&pack);
+    if (meta) {
+        copyText(cover->name, json_string_value(json_object_get(meta, "name")));
+        readCardSize(meta, &cover->cardWidth, &cover->cardHeight);
+        uint32_t back = metaImage(&pack, meta, "cardBack"), banner = metaImage(&pack, meta, "banner");
+        cover->hasCardBack = back != PACK_NONE;
+        if (cover->hasCardBack)
+            cover->cardBack = pack.images[back];
+        cover->hasBanner = banner != PACK_NONE;
+        if (cover->hasBanner)
+            cover->banner = pack.images[banner];
+        cover->thumbs = pack.thumbs;
+        cover->zooms = pack.zooms;
+        json_decref(meta);
+    } else {
+        error = "The pack is damaged (metadata)";
+    }
+    packClose(&pack);
+    return error;
+}
+
 static void findStartDecks(Game *game, const json_t *names)
 {
     const Pack *pack = &game->pack;
@@ -50,25 +103,15 @@ const char *gameOpen(Game *game, const char *path)
     if (error)
         return error;
 
-    // The section is padded with NULs.
-    size_t length = strnlen(game->pack.meta, game->pack.metaLength);
-    json_t *meta = json_loadb(game->pack.meta, length, 0, NULL);
-    if (!json_is_object(meta)) {
-        json_decref(meta);
+    json_t *meta = parseMeta(&game->pack);
+    if (!meta) {
         gameClose(game);
         return "The pack is damaged (metadata)";
     }
 
     copyText(game->name, json_string_value(json_object_get(meta, "name")));
-    json_t *size = json_object_get(meta, "cardSize");
-    game->cardWidth = positive(json_object_get(size, "x"), 2.5f);
-    game->cardHeight = positive(json_object_get(size, "y"), 3.5f);
-
-    game->cardBack = PACK_NONE;
-    json_t *back = json_object_get(json_object_get(meta, "images"), "cardBack");
-    if (json_is_integer(back) && json_integer_value(back) >= 0 &&
-        json_integer_value(back) < game->pack.imageCount)
-        game->cardBack = json_integer_value(back);
+    readCardSize(meta, &game->cardWidth, &game->cardHeight);
+    game->cardBack = metaImage(&game->pack, meta, "cardBack");
 
     json_t *properties = json_object_get(meta, "cardProperties");
     game->propertyCount = game->pack.propertyCount < GAME_MAX_PROPERTIES ? game->pack.propertyCount

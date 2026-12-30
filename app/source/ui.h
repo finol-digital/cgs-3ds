@@ -21,6 +21,13 @@
 #define CLR_TEXT COLOR(0xFF, 0xFF, 0xFF)
 #define CLR_DIM COLOR(0xB7, 0xD8, 0xB9)
 #define CLR_SELECTED COLOR(0xFF, 0xC1, 0x07)
+// The main menu, in the colors of CGS
+#define CLR_WOOD COLOR(0x24, 0x12, 0x0A)
+#define CLR_WOOD_LIGHT COLOR(0x40, 0x22, 0x13)
+#define CLR_GOLD COLOR(0xF3, 0xE0, 0x91)
+#define CLR_GOLD_DARK COLOR(0xA8, 0x86, 0x4A)
+#define CLR_MAROON COLOR(0x66, 0x06, 0x14)
+#define CLR_MAROON_DARK COLOR(0x3C, 0x03, 0x0B)
 #define CLR_BLANK COLOR(0x2E, 0x7D, 0x32)
 
 bool uiInit(void);
@@ -31,6 +38,8 @@ void uiBeginFrame(void);
 float drawText(const char *text, float x, float y, float size, u32 color, float wrap);
 
 void drawTextCentered(const char *text, float centerX, float centerY, float size, u32 color);
+
+void drawTextRight(const char *text, float right, float centerY, float size, u32 color);
 
 // Draw an image over the given area. Return false if it is not loaded yet.
 bool drawImage(u32 image, ImageKind kind, float x, float y, float width, float height);

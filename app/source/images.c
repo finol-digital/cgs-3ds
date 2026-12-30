@@ -27,7 +27,8 @@ typedef struct {
 
 static Slot s_slots[SLOTS]; // thumbnails, then zooms
 static u32 s_frame;
-static Pack *s_pack;
+static ImageReader s_reader;
+static void *s_source;
 static u8 *s_file;
 static u32 s_lastLoadMs;
 static bool s_quit;
@@ -47,10 +48,10 @@ static u16 read16(const u8 *p)
 }
 
 // Runs without the lock. Decompresses straight into the slot's texture memory.
-static bool loadSlot(Slot *slot, Pack *pack)
+static bool loadSlot(Slot *slot, ImageReader reader, void *source)
 {
     bool zoom = isZoom(slot);
-    size_t length = packReadImage(pack, slot->image, zoom, s_file, FILE_BYTES);
+    size_t length = reader(source, slot->image, zoom, s_file, FILE_BYTES);
     if (length < T3X_HEADER + 4 || read16(s_file) != 1)
         return false;
 
@@ -98,11 +99,12 @@ static void worker(void *unused)
             continue;
         }
         slot->state = LOADING;
-        Pack *pack = s_pack;
+        ImageReader reader = s_reader;
+        void *source = s_source;
         LightLock_Unlock(&s_lock);
 
         u64 start = osGetTime();
-        bool ok = loadSlot(slot, pack);
+        bool ok = loadSlot(slot, reader, source);
 
         LightLock_Lock(&s_lock);
         s_lastLoadMs = osGetTime() - start;
@@ -152,7 +154,7 @@ void imagesExit(void)
     free(s_file);
 }
 
-void imagesSetPack(Pack *pack)
+void imagesSetSource(ImageReader reader, void *source)
 {
     LightLock_Lock(&s_lock);
     for (int i = 0; i < SLOTS; i++) {
@@ -160,8 +162,19 @@ void imagesSetPack(Pack *pack)
             CondVar_Wait(&s_done, &s_lock);
         s_slots[i].state = EMPTY; // lastUsed stays: the GPU may still be drawing it
     }
-    s_pack = pack;
+    s_reader = reader;
+    s_source = source;
     LightLock_Unlock(&s_lock);
+}
+
+static size_t readFromPack(void *pack, uint32_t image, bool zoom, void *buffer, size_t capacity)
+{
+    return packReadImage(pack, image, zoom, buffer, capacity);
+}
+
+void imagesSetPack(Pack *pack)
+{
+    imagesSetSource(readFromPack, pack);
 }
 
 void imagesBeginFrame(void)
@@ -203,7 +216,7 @@ bool imageGet(uint32_t image, ImageKind kind, C2D_Image *out)
         ready = found->state == READY;
         if (ready)
             *out = (C2D_Image){.tex = &found->tex, .subtex = &found->sub};
-    } else if (oldest && s_pack) {
+    } else if (oldest && s_reader) {
         oldest->state = WANTED;
         oldest->image = image;
         oldest->lastUsed = s_frame;

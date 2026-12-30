@@ -26,6 +26,21 @@ make -C app
 Either option produces `app/cgs-3ds.3dsx`. Every push to `main` and every pull request also builds it in
 GitHub Actions; download it from the run's **Artifacts**.
 
+## Versions
+
+Versions work as in Card Game Simulator. Tags are `vMAJOR.MINOR`, and every commit after a tag is a
+new patch version: the third commit after `v0.1` is 0.1.3. Before the first tag, it is `0.0.` and the
+number of commits. The major version stays 0 until we decide on a first full release. To start a new
+minor version, tag a commit on `main`:
+
+```sh
+git tag v0.1 && git push origin v0.1
+```
+
+The main menu shows the version, with `-dev` added if there were uncommitted changes. The `.cia` has
+to have a single number, so it uses the total number of commits. HOME Menu may keep showing an old
+icon if that number stays the same, so commit an icon change before installing it.
+
 ## Emulator (Azahar)
 
 Development happens on the emulator first (PLAN.md, D5).
@@ -33,7 +48,7 @@ Development happens on the emulator first (PLAN.md, D5).
 1. Download Azahar from its [releases page](https://github.com/azahar-emu/azahar/releases)
    (`azahar.AppImage` on Linux) and `chmod +x` it.
 2. Run the app: `./azahar.AppImage app/cgs-3ds.3dsx`, or use **File > Load File**.
-3. The app lists the game packs on the SD card (see [Game packs](#game-packs)). Buttons are shown on
+3. The app shows the game packs on the SD card (see [Game packs](#game-packs)). Buttons are shown on
    screen, and the mouse is the stylus. Azahar's default keyboard mapping is in
    **Emulation > Configure > Controls**.
 
@@ -91,9 +106,12 @@ console was on, so always power the console off before removing or inserting it.
 
 ### Banner and limits
 
-The HOME Menu banner is prebuilt. To change it, edit `app/meta/banner.png` and regenerate it with
+The HOME Menu icon is `app/meta/icon.png` (48×48). The banner is prebuilt: to change it, edit
+`app/meta/banner.png` (256×128) and regenerate it with
 [bannertool](https://github.com/carstene1ns/3ds-bannertool):
 `bannertool makebanner -i app/meta/banner.png -a app/meta/silence.wav -o app/meta/banner.bnr`.
+Both are made from the logo in the Card-Game-Simulator repo. CGS Receiver has its own plain banner
+in `receiver/meta/` and devkitPro's default icon, so the two apps are easy to tell apart.
 
 These builds use a pre-signed permission set (`app:4`) that cannot be extended. It limits the app
 to 64 MB of memory.
@@ -135,7 +153,12 @@ Run the tests with `dotnet test tools/converter.tests`. Set `CGS_GAMES_DIR` to t
 
 ## Playing
 
-Pick a game with **A** to play it, or **Y** to browse its cards. The game's starting deck is
+The main menu works like the one in CGS: the bottom screen has a carousel with the card back of each
+game, and the top screen shows the banner of the selected one. Swipe, tap a card at the side, or use
+**Left**/**Right** or **L**/**R** to select a game. **A**, **Single-player** or a tap on the middle
+card plays it; **Y** or **Cards Explorer** shows its cards. **X** looks for new packs.
+
+When you play, the game's starting deck is
 shuffled and the opening hand dealt. The top screen shows the selected card and what the buttons do.
 
 - **Drag** a card to move it. This takes the top card off a stack. Drop it on another card to stack

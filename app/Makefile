@@ -22,22 +22,32 @@ INCLUDES    :=
 APP_TITLE       ?= Card Game Simulator
 APP_DESCRIPTION ?= Card Game Simulator for Nintendo 3DS (homebrew)
 APP_AUTHOR      := Finol Digital
+# HOME Menu icon (48x48) and banner. An empty APP_ICON means devkitPro's default.
+APP_ICON        ?= $(META)/icon.png
+BANNER          ?= $(META)/banner.bnr
 
 CIA_TITLE     ?= CGS3DS
 CIA_CODE      ?= CTR-P-CGSD
 CIA_UNIQUE_ID ?= 0xFF4C6
 
+# MAJOR.MINOR.PATCH from git tags and commits.
+APP_VERSION ?= $(shell $(ROOT)/tools/version.sh)
+# The console's own version number, at most 65535: the number of commits. HOME Menu keeps showing an
+# old icon if this does not change.
+CIA_VERSION ?= $(or $(shell git -C $(ROOT) rev-list --count HEAD 2>/dev/null),0)
+
 # Needed by `make cia`; not part of devkitPro. See docs/DEVELOPMENT.md.
 MAKEROM ?= makerom
 
-.PHONY: all cia clean run send
+.PHONY: all cia clean run send FORCE
 
 ifeq ($(strip $(DEVKITARM)),)
 
 all:
 	docker run --rm -u $$(id -u):$$(id -g) -v "$(ROOT)":/src \
 		-w "/src/$(notdir $(CURDIR))" devkitpro/devkitarm make TARGET="$(TARGET)" \
-		APP_TITLE="$(APP_TITLE)" APP_DESCRIPTION="$(APP_DESCRIPTION)" SELFTEST="$(SELFTEST)"
+		APP_TITLE="$(APP_TITLE)" APP_DESCRIPTION="$(APP_DESCRIPTION)" SELFTEST="$(SELFTEST)" \
+		APP_VERSION="$(APP_VERSION)"
 
 else
 
@@ -45,7 +55,7 @@ include $(DEVKITARM)/3ds_rules
 
 ARCH     := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 CFLAGS   := -g -O2 -Wall -Wextra -mword-relocations -ffunction-sections $(ARCH) \
-            -D__3DS__ $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) -I$(CTRULIB)/include \
+            -D__3DS__ -I$(BUILD) $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) -I$(CTRULIB)/include \
             -I$(PORTLIBS)/include $(if $(SELFTEST),-DSELFTEST)
 CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++17
 CFLAGS   += -std=gnu11
@@ -82,6 +92,13 @@ $(BUILD)/%.c.o: $(SOURCES)/%.c | $(BUILD)
 $(BUILD)/%.cpp.o: $(SOURCES)/%.cpp | $(BUILD)
 	$(CXX) -MMD -MP $(CXXFLAGS) -c $< -o $@
 
+# Rewritten only when the version changes, so that only then its users are compiled again.
+$(BUILD)/version.h: FORCE | $(BUILD)
+	@echo '#define APP_VERSION "$(APP_VERSION)"' > $@.new
+	@if cmp -s $@.new $@; then rm $@.new; else mv $@.new $@; fi
+
+$(OFILES): | $(BUILD)/version.h
+
 $(BUILD):
 	@mkdir -p $@
 
@@ -91,9 +108,9 @@ endif
 
 # makerom runs on the host, not in the container.
 cia: all
-	$(MAKEROM) -f cia -target d -desc app:4 -rsf $(META)/cia.rsf \
+	$(MAKEROM) -f cia -ver $(CIA_VERSION) -target d -desc app:4 -rsf $(META)/cia.rsf \
 		"-DCIA_TITLE=$(CIA_TITLE)" "-DCIA_CODE=$(CIA_CODE)" "-DCIA_UNIQUE_ID=$(CIA_UNIQUE_ID)" \
-		-elf $(BUILD)/$(TARGET).elf -icon $(BUILD)/$(TARGET).smdh -banner $(META)/banner.bnr \
+		-elf $(BUILD)/$(TARGET).elf -icon $(BUILD)/$(TARGET).smdh -banner $(BANNER) \
 		-o $(TARGET)-dev.cia
 	@echo built ... $(TARGET)-dev.cia
 

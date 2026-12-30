@@ -16,3 +16,7 @@ Guidelines for agents working on cgs-3ds.
 - This repo is MIT-licensed (see [LICENSE](LICENSE)). Source files start with the SPDX header
   `// SPDX-License-Identifier: MIT` (use the comment syntax of the language). Do not copy
   MPL-2.0 code from CGS into this repo; MPL code may only be used as an unmodified dependency.
+- While the major version is 0, work directly on `main`: commit each finished code change and push it
+  to GitHub right away, without a branch or pull request. Build and run the tests first.
+- Never set a version by hand. Every commit is a new patch version and `vMAJOR.MINOR` tags start a
+  new minor version (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#versions)). Only tag when asked.

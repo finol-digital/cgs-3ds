@@ -16,8 +16,17 @@ jobs:
     container: devkitpro/devkitarm:latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version counts commits
       - name: Build
-        run: make -C app && make -C receiver
+        env:
+          # A pull request builds a merge commit. Its version is that of the branch.
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          export APP_VERSION=$(tools/version.sh "$SOURCE_SHA")
+          echo "Version $APP_VERSION"
+          make -C app && make -C receiver
       - uses: actions/upload-artifact@v4
         with:
           name: cgs-3ds

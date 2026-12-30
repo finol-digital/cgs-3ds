@@ -65,6 +65,9 @@ typedef struct {
 // Returns NULL, or a message saying why the pack cannot be used. Checks every index and string
 // offset once, so users of the pack need not.
 const char *packOpen(Pack *pack, const char *path);
+// Like packOpen, but reads only the metadata and the list of images, which is quick for any pack.
+// All other records are missing.
+const char *packOpenCover(Pack *pack, const char *path);
 void packClose(Pack *pack);
 
 static inline const char *packString(const Pack *pack, uint32_t offset)

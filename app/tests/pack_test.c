@@ -70,6 +70,15 @@ int main(int argc, char **argv)
             }
         readAll(&pack, image);
 
+        Pack cover;
+        if ((error = packOpenCover(&cover, argv[a])) || cover.imageCount != pack.imageCount ||
+            cover.metaLength != pack.metaLength || memcmp(cover.meta, pack.meta, pack.metaLength) != 0 ||
+            memcmp(cover.images, pack.images, pack.imageCount * sizeof *pack.images) != 0) {
+            fprintf(stderr, "%s: cover: %s\n", argv[a], error ? error : "differs from the pack");
+            return 1;
+        }
+        packClose(&cover);
+
         // Keep only the start of the file, which holds all the parts that are parsed, so that the
         // copies are quick to write. The images then point at small pieces of that.
         uint32_t cards = pack.cardCount;
@@ -119,6 +128,10 @@ int main(int argc, char **argv)
                     bad[at] = rand() % 3 ? rand() : 0xFF;
                 }
             writeCopy(bad, cut);
+            if (!packOpenCover(&pack, COPY)) {
+                readAll(&pack, image);
+                packClose(&pack);
+            }
             if (packOpen(&pack, COPY)) {
                 refused++;
                 continue;

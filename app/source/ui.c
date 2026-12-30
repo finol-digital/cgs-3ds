@@ -56,6 +56,16 @@ void drawTextCentered(const char *text, float centerX, float centerY, float size
                  color);
 }
 
+void drawTextRight(const char *text, float right, float centerY, float size, u32 color)
+{
+    C2D_Text parsed;
+    float width, height;
+    C2D_TextParse(&parsed, s_text, text);
+    C2D_TextOptimize(&parsed);
+    C2D_TextGetDimensions(&parsed, size, size, &width, &height);
+    C2D_DrawText(&parsed, C2D_WithColor, roundf(right - width), roundf(centerY - height / 2), 0.5f, size, size, color);
+}
+
 bool drawImage(u32 image, ImageKind kind, float x, float y, float width, float height)
 {
     return drawImageRotated(image, kind, x + width / 2, y + height / 2, width, height, 0);
