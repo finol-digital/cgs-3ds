@@ -28,6 +28,9 @@ public class BuiltInGameTests
         Assert.Equal(deckSize, pack.Decks[deck].Sum(entry => entry.Count));
         Assert.Contains(deck, pack.Meta["gameStartDecks"]!.Select(x => (string?)x));
 
+        Assert.Equal(10, pack.Meta["languages"]!.Count());
+        Assert.NotNull(pack.Language("es").Labels[1]);
+
         // Every source card is there under its own name, with its own picture.
         foreach (var source in JArray.Parse(File.ReadAllText(Path.Combine(folder, "AllCards.json"))))
         {

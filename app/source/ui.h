@@ -33,6 +33,9 @@ bool uiInit(void);
 void uiExit(void);
 void uiBeginFrame(void);
 
+// Uses a font that has the characters of a language. Returns false if the console has none.
+bool uiSetLanguage(const char *code);
+
 // The wooden table of CGS. Draws the part of it from top to top + height.
 void drawBackground(float width, float top, float height);
 

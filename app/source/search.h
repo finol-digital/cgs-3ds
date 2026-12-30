@@ -8,6 +8,7 @@
 //   is:foil not:foil  true or false
 //   suit=5            any of the enum values with these flags (1 and 4)
 // Quotes keep words together: rules:"draw a card". Case only matters for the names of properties.
+// Words and text are looked for in both the game's own text and the current language.
 // Standard C only, so it can also be tested on a PC.
 
 #pragma once

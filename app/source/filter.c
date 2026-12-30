@@ -2,11 +2,13 @@
 
 #include "filter.h"
 
+#include "settings.h"
 #include "text.h"
 #include "ui.h"
 
 #include <math.h>
 #include <string.h>
+#include <strings.h>
 
 #define MAX_WIDGETS 512
 #define HEADER_H 26
@@ -18,7 +20,7 @@
 #define GAP 6
 #define TEXT_SIZE 0.45f
 
-typedef enum { NAME, ID, SET, TEXT, MINIMUM, MAXIMUM, BOOLEAN, CHOICE, REPRINTS } WidgetKind;
+typedef enum { NAME, ID, SET, TEXT, MINIMUM, MAXIMUM, BOOLEAN, CHOICE, REPRINTS, LANGUAGE } WidgetKind;
 
 // A field to type in, or a button that is on or off.
 typedef struct {
@@ -33,7 +35,6 @@ typedef struct {
 static struct {
     const Game *game;
     Filters *filters;
-    bool *hideReprints;
     Widget widgets[MAX_WIDGETS];
     int count, focus;
     float height;
@@ -111,15 +112,41 @@ static void addProperty(int index)
     s.height += WIDGET_H;
 }
 
-void filterOpen(const Game *game, Filters *filters, bool *hideReprints)
+// The English name of a language, which every font can show, or else its code.
+static const char *languageName(const char *code)
+{
+    static const char *const names[][2] = {
+        {"en", "English"}, {"es", "Spanish"}, {"fr", "French"},  {"de", "German"},     {"it", "Italian"},
+        {"ja", "Japanese"}, {"ko", "Korean"},  {"nl", "Dutch"},   {"pt", "Portuguese"}, {"pt-BR", "Portuguese (Brazil)"},
+        {"ru", "Russian"}, {"zh", "Chinese"}, {"zh-Hans", "Chinese (Simplified)"}, {"zh-Hant", "Chinese (Traditional)"},
+    };
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++)
+        if (strcasecmp(names[i][0], code) == 0)
+            return names[i][1];
+    return code;
+}
+
+static const char *languageCode(const Widget *widget)
+{
+    const Pack *pack = &s.game->pack;
+    return widget->first ? "" : packString(pack, pack->languages[widget->property].code);
+}
+
+void filterOpen(const Game *game, Filters *filters)
 {
     s.game = game;
     s.filters = filters;
-    s.hideReprints = hideReprints;
-    s.count = s.focus = 0;
-    s.height = 0;
+    s.focus = 0;
     s.scroll = (Scroll){0};
     s.asking = false;
+    filterLayout();
+}
+
+void filterLayout(void)
+{
+    const Game *game = s.game;
+    s.count = 0;
+    s.height = 0;
     addField(NAME, 0);
     addField(ID, 0);
     addField(SET, 0);
@@ -128,7 +155,20 @@ void filterOpen(const Game *game, Filters *filters, bool *hideReprints)
     startRow();
     float x = MARGIN;
     addButton((Widget){.kind = REPRINTS, .first = true, .text = "Hide reprints"}, &x);
-    s.height += WIDGET_H + GAP;
+    s.height += WIDGET_H;
+    if (game->pack.languageCount > 1) {
+        startRow();
+        x = MARGIN;
+        addButton((Widget){.kind = LANGUAGE, .first = true, .text = "As the console"}, &x);
+        for (u32 i = 0; i < game->pack.languageCount; i++) {
+            const char *code = packString(&game->pack, game->pack.languages[i].code);
+            addButton((Widget){.kind = LANGUAGE, .property = i, .text = languageName(code)}, &x);
+        }
+        s.height += WIDGET_H;
+    }
+    s.height += GAP;
+    if (s.focus >= s.count)
+        s.focus = 0;
 }
 
 // --- Values ---
@@ -161,13 +201,15 @@ static const Term *term(const Widget *widget)
 
 static bool isButton(const Widget *widget)
 {
-    return widget->kind == BOOLEAN || widget->kind == CHOICE || widget->kind == REPRINTS;
+    return widget->kind == BOOLEAN || widget->kind == CHOICE || widget->kind == REPRINTS || widget->kind == LANGUAGE;
 }
 
 static bool isOn(const Widget *widget)
 {
     if (widget->kind == REPRINTS)
-        return *s.hideReprints;
+        return g_settings.hideReprints;
+    if (widget->kind == LANGUAGE)
+        return strcasecmp(g_settings.language, languageCode(widget)) == 0;
     const Term *found = term(widget);
     if (widget->kind == BOOLEAN)
         return found && (u32)found->number == widget->flag;
@@ -177,7 +219,7 @@ static bool isOn(const Widget *widget)
 static void toggle(const Widget *widget)
 {
     if (widget->kind == REPRINTS) {
-        *s.hideReprints = !*s.hideReprints;
+        g_settings.hideReprints = !g_settings.hideReprints;
         return;
     }
     bool on = !isOn(widget);
@@ -267,13 +309,18 @@ static void edit(const Widget *widget)
 
 // --- Input ---
 
-static void activate(int index)
+static FilterResult activate(int index)
 {
     s.focus = index;
+    if (s.widgets[index].kind == LANGUAGE) {
+        settingsSetLanguage(languageCode(&s.widgets[index]));
+        return FILTER_LANGUAGE;
+    }
     if (isButton(&s.widgets[index]))
         toggle(&s.widgets[index]);
     else
         edit(&s.widgets[index]);
+    return FILTER_OPEN;
 }
 
 // Moves to the nearest widget on the next line in a direction.
@@ -351,8 +398,7 @@ FilterResult filterUpdate(const Input *input)
     if (input->circle.dy > 20 || input->circle.dy < -20)
         s.scroll.position -= input->circle.dy / 20.0f;
     if (input->down & KEY_A) {
-        activate(s.focus);
-        return FILTER_OPEN;
+        return activate(s.focus);
     }
 
     if (!scrollTouch(&s.scroll, input, s.height - VIEW_H))
@@ -370,10 +416,8 @@ FilterResult filterUpdate(const Input *input)
     for (int i = 0; i < s.count; i++) {
         const Widget *widget = &s.widgets[i];
         if (x >= widget->x && x < widget->x + widget->width && contentY >= widget->y &&
-            contentY < widget->y + WIDGET_H) {
-            activate(i);
-            break;
-        }
+            contentY < widget->y + WIDGET_H)
+            return activate(i);
     }
     return FILTER_OPEN;
 }
@@ -383,13 +427,17 @@ FilterResult filterUpdate(const Input *input)
 static void drawLabel(const Widget *widget, float y)
 {
     char label[GAME_TEXT + 1];
-    if (widget->kind == NAME || widget->kind == ID || widget->kind == SET || widget->kind == REPRINTS) {
-        static const char *const fixed[] = {[NAME] = "Name", [ID] = "Id", [SET] = "Set Code", [REPRINTS] = "Reprints"};
+    if (widget->kind == NAME || widget->kind == ID || widget->kind == SET || widget->kind >= REPRINTS) {
+        static const char *const fixed[] = {[NAME] = "Name", [ID] = "Id", [SET] = "Set Code", [REPRINTS] = "Reprints",
+                                            [LANGUAGE] = "Language of the game"};
         snprintf(label, sizeof label, "%s", fixed[widget->kind]);
     } else {
         const GameProperty *property = &s.game->properties[widget->property];
+        const char *last = strrchr(property->name, '.');
+        // Inside an object, a name alone may say too little.
+        const char *name = last && strcmp(property->display, last + 1) == 0 ? property->name : property->display;
         bool ask = widget->kind == BOOLEAN && strcmp(property->display, property->name) == 0;
-        snprintf(label, sizeof label, "%s%s", property->display, ask ? "?" : "");
+        snprintf(label, sizeof label, "%s%s", name, ask ? "?" : "");
     }
     drawTextFit(label, MARGIN, y - LABEL_H / 2, TEXT_SIZE, CLR_GOLD, BOTTOM_W - 2 * MARGIN);
 }
@@ -460,6 +508,8 @@ void filterDrawTop(void)
     drawBackground(TOP_W, 0, SCREEN_H);
     float y = drawText(s.game->name, 20, 16, 0.7f, CLR_GOLD, TOP_W - 40) + 12;
     drawText(query[0] ? query : "No filters: all cards are shown.", 20, y, 0.55f, CLR_TEXT, TOP_W - 40);
+    if (!settingsHasFont())
+        drawText("This console has no font for that language.", 20, 190, 0.5f, CLR_SELECTED, 0);
     C2D_DrawRectSolid(0, 214, 0.5f, TOP_W, SCREEN_H - 214, CLR_PANEL);
     drawTextCentered("A: change   X: clear   START: search   B: close", TOP_W / 2, 227, 0.45f, CLR_GOLD_DARK);
 }

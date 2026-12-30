@@ -101,6 +101,9 @@ static bool validRecords(const Pack *pack)
     for (uint32_t i = 0; i < pack->deckCardCount; i++)
         if (pack->deckCards[i].card >= pack->cardCount)
             return false;
+    for (uint32_t i = 0; i < pack->languageCount; i++)
+        if (!validString(pack, pack->languages[i].code))
+            return false;
     return validImages(pack);
 }
 
@@ -120,11 +123,10 @@ static const char *load(Pack *pack, bool coverOnly)
     if (!readAt(pack->file, sizeof header, table, header.sectionCount * sizeof *table))
         return "The pack could not be read";
 
-    enum { META, STRS, SETS, BACK, CARD, PROP, DECK, DCRD, IMGS, THMB, ZOOM, PRAW, COUNT };
+    enum { META, STRS, SETS, BACK, CARD, PROP, DECK, DCRD, IMGS, THMB, ZOOM, PRAW, LANG, LIDX, LSTR, COUNT };
     static const char tags[COUNT][5] = {"META", "STRS", "SETS", "BACK", "CARD", "PROP",
-                                         "DECK", "DCRD", "IMGS", "THMB", "ZOOM", "PRAW"};
+                                         "DECK", "DCRD", "IMGS", "THMB", "ZOOM", "PRAW", "LANG", "LIDX", "LSTR"};
     PackSection sections[COUNT];
-    bool hasRaw = false; // PRAW came later, so it is optional
     for (int t = 0; t < COUNT; t++) {
         bool found = false;
         for (int i = 0; i < header.sectionCount && !found; i++) {
@@ -133,10 +135,9 @@ static const char *load(Pack *pack, bool coverOnly)
             sections[t] = table[i].section;
             found = true;
         }
-        if (t == PRAW) {
-            hasRaw = found;
-            if (!found)
-                continue;
+        if (!found && t >= PRAW) { // these came later
+            sections[t] = (PackSection){0};
+            continue;
         }
         if (!found || sections[t].offset > header.fileSize ||
             sections[t].length > header.fileSize - sections[t].offset)
@@ -164,10 +165,14 @@ static const char *load(Pack *pack, bool coverOnly)
     pack->rowCount = sections[PROP].count;
     pack->deckCount = sections[DECK].count;
     pack->deckCardCount = sections[DCRD].count;
+    pack->languageCount = sections[LANG].count;
+    pack->languageIndexes = sections[LIDX];
+    pack->languageTexts = sections[LSTR];
     uint32_t rowSize = pack->rowCount ? sections[PROP].length / pack->rowCount : 0;
     if (rowSize % 4 != 0 || (uint64_t)rowSize * pack->rowCount != sections[PROP].length)
         return "The pack is damaged (properties)";
     pack->propertyCount = rowSize / 4;
+    bool hasRaw = sections[PRAW].offset != 0;
     if (hasRaw && (sections[PRAW].count != pack->rowCount || sections[PRAW].length != sections[PROP].length))
         return "The pack is damaged (properties)";
 
@@ -179,7 +184,8 @@ static const char *load(Pack *pack, bool coverOnly)
         (hasRaw &&
          (error = loadSection(pack, &sections[PRAW], 0, &budget, (const void **)&pack->rawProperties))) ||
         (error = loadSection(pack, &sections[DECK], sizeof(PackDeck), &budget, (const void **)&pack->decks)) ||
-        (error = loadSection(pack, &sections[DCRD], sizeof(PackDeckCard), &budget, (const void **)&pack->deckCards)))
+        (error = loadSection(pack, &sections[DCRD], sizeof(PackDeckCard), &budget, (const void **)&pack->deckCards)) ||
+        (error = loadSection(pack, &sections[LANG], sizeof(PackLanguage), &budget, (const void **)&pack->languages)))
         return error;
     return validRecords(pack) ? NULL : "The pack is damaged (records)";
 }
@@ -206,8 +212,57 @@ const char *packOpenCover(Pack *pack, const char *path)
     return openPack(pack, path, true);
 }
 
+static const char *loadLanguage(Pack *pack, const PackLanguage *language)
+{
+    // None of these exceed the budget, so this does not wrap.
+    uint64_t count = (uint64_t)language->labels + pack->cardCount + pack->setCount + pack->deckCount +
+                     (uint64_t)pack->rowCount * pack->propertyCount;
+    if (count * 4 > PACK_MAX_INDEX_SIZE || language->textLength > PACK_MAX_INDEX_SIZE)
+        return "The language is too large for this console";
+    uint32_t length = (uint32_t)count * 4;
+    if (!inside(&pack->languageIndexes, language->index, length) || language->textLength == 0 ||
+        !inside(&pack->languageTexts, language->textOffset, language->textLength))
+        return "The pack is damaged (languages)";
+    uint32_t *translated = malloc(length ? length : 1);
+    char *translations = malloc(language->textLength);
+    pack->translated = translated;
+    pack->translations = translations;
+    pack->labelCount = language->labels;
+    if (!translated || !translations)
+        return "Not enough memory";
+    if (!readAt(pack->file, pack->languageIndexes.offset + language->index, translated, length) ||
+        !readAt(pack->file, pack->languageTexts.offset + language->textOffset, translations, language->textLength))
+        return "The pack could not be read";
+    bool valid = translations[language->textLength - 1] == '\0';
+    for (uint32_t i = 0; i < count && valid; i++)
+        valid = translated[i] == PACK_NONE || translated[i] < language->textLength;
+    return valid ? NULL : "The pack is damaged (languages)";
+}
+
+static void closeLanguage(Pack *pack)
+{
+    free((void *)pack->translated);
+    free((void *)pack->translations);
+    pack->translated = NULL;
+    pack->translations = NULL;
+    pack->labelCount = 0;
+}
+
+const char *packSetLanguage(Pack *pack, int language)
+{
+    closeLanguage(pack);
+    if (language < 0 || (uint32_t)language >= pack->languageCount)
+        return NULL;
+    const char *error = loadLanguage(pack, &pack->languages[language]);
+    if (error)
+        closeLanguage(pack);
+    return error;
+}
+
 void packClose(Pack *pack)
 {
+    closeLanguage(pack);
+    free((void *)pack->languages);
     if (pack->file)
         fclose(pack->file);
     free((void *)pack->meta);

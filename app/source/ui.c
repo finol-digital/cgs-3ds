@@ -7,6 +7,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define TAP_DISTANCE 6
 
@@ -17,6 +18,9 @@ extern const u32 background_t3x_size;
 
 static C2D_TextBuf s_text;
 static C2D_SpriteSheet s_background;
+static C2D_Font s_font; // NULL is the one that is always loaded
+// Kept once loaded, as the GPU may still be drawing with them.
+static C2D_Font s_fonts[CFG_REGION_TWN + 1]; // by region
 
 bool uiInit(void)
 {
@@ -31,6 +35,45 @@ void uiExit(void)
         C2D_TextBufDelete(s_text);
     if (s_background)
         C2D_SpriteSheetFree(s_background);
+    for (int i = 0; i <= CFG_REGION_TWN; i++)
+        C2D_FontFree(s_fonts[i]); // does nothing for NULL
+}
+
+static bool startsWith(const char *text, const char *start)
+{
+    return strncasecmp(text, start, strlen(start)) == 0;
+}
+
+// The region whose consoles have the font. All but three share one with Latin, Cyrillic and Japanese.
+static u8 fontRegion(u8 region)
+{
+    return region == CFG_REGION_CHN || region == CFG_REGION_KOR || region == CFG_REGION_TWN ? region : CFG_REGION_USA;
+}
+
+bool uiSetLanguage(const char *code)
+{
+    u8 wanted = CFG_REGION_USA, console = CFG_REGION_USA;
+    if (startsWith(code, "ko"))
+        wanted = CFG_REGION_KOR;
+    else if (startsWith(code, "zh-Hant") || startsWith(code, "zh-TW") || startsWith(code, "zh-HK"))
+        wanted = CFG_REGION_TWN;
+    else if (startsWith(code, "zh"))
+        wanted = CFG_REGION_CHN;
+
+    bool opened = R_SUCCEEDED(cfguInit()); // loading a font needs it too
+    if (!opened || R_FAILED(CFGU_SecureInfoGetRegion(&console)))
+        console = CFG_REGION_USA;
+    C2D_Font *font = &s_fonts[wanted];
+    // Every font has the letters of English.
+    bool isLoaded = wanted == fontRegion(console) || startsWith(code, "en");
+    if (!isLoaded && !*font)
+        *font = C2D_FontLoadSystem(wanted);
+    if (opened)
+        cfguExit();
+    if (!isLoaded && !*font)
+        return false;
+    s_font = isLoaded ? NULL : *font;
+    return true;
 }
 
 void uiBeginFrame(void)
@@ -69,8 +112,8 @@ void drawButton(const char *text, float x, float y, float width, float height, b
 // The width of a character at size 1.
 static float characterWidth(u32 character)
 {
-    const charWidthInfo_s *info = C2D_FontGetCharWidthInfo(NULL, C2D_FontGlyphIndexFromCodePoint(NULL, character));
-    return info->charWidth * 30.0f / C2D_FontGetInfo(NULL)->tglp->cellHeight; // as citro2d scales it
+    const charWidthInfo_s *info = C2D_FontGetCharWidthInfo(s_font, C2D_FontGlyphIndexFromCodePoint(s_font, character));
+    return info->charWidth * 30.0f / C2D_FontGetInfo(s_font)->tglp->cellHeight; // as citro2d scales it
 }
 
 float textWidth(const char *text, float size)
@@ -94,8 +137,10 @@ static const char *wrapText(const char *text, float size, float maxWidth)
         if (length + bytes + 2 > sizeof out)
             break;
         float advance = character == '\n' ? 0 : characterWidth(character) * size;
+        // Chinese and Japanese lines can end anywhere.
+        bool anywhere = (character >= 0x2E80 && character < 0xA000) || (character >= 0xFF00 && character < 0xFFF0);
         if (width + advance > maxWidth && length > lineStart && character != ' ') {
-            if (lastSpace) {
+            if (lastSpace && !anywhere) {
                 out[lastSpace] = '\n';
                 lineStart = lastSpace + 1;
                 width = wordWidth;
@@ -128,7 +173,7 @@ static const char *wrapText(const char *text, float size, float maxWidth)
 float drawText(const char *text, float x, float y, float size, u32 color, float wrap)
 {
     C2D_Text parsed;
-    C2D_TextParse(&parsed, s_text, wrap > 0 ? wrapText(text, size, wrap) : text);
+    C2D_TextFontParse(&parsed, s_font, s_text, wrap > 0 ? wrapText(text, size, wrap) : text);
     C2D_TextOptimize(&parsed);
     float height;
     C2D_DrawText(&parsed, C2D_WithColor, x, y, 0.5f, size, size, color);
@@ -154,7 +199,7 @@ void drawTextFit(const char *text, float x, float centerY, float size, u32 color
     }
     C2D_Text parsed;
     float height;
-    C2D_TextParse(&parsed, s_text, text);
+    C2D_TextFontParse(&parsed, s_font, s_text, text);
     C2D_TextOptimize(&parsed);
     C2D_TextGetDimensions(&parsed, size, size, NULL, &height);
     C2D_DrawText(&parsed, C2D_WithColor, x, roundf(centerY - height / 2), 0.5f, size, size, color);
@@ -164,7 +209,7 @@ void drawTextCentered(const char *text, float centerX, float centerY, float size
 {
     C2D_Text parsed;
     float width, height;
-    C2D_TextParse(&parsed, s_text, text);
+    C2D_TextFontParse(&parsed, s_font, s_text, text);
     C2D_TextOptimize(&parsed);
     C2D_TextGetDimensions(&parsed, size, size, &width, &height);
     C2D_DrawText(&parsed, C2D_WithColor, roundf(centerX - width / 2), roundf(centerY - height / 2), 0.5f, size, size,
@@ -175,7 +220,7 @@ void drawTextRight(const char *text, float right, float centerY, float size, u32
 {
     C2D_Text parsed;
     float width, height;
-    C2D_TextParse(&parsed, s_text, text);
+    C2D_TextFontParse(&parsed, s_font, s_text, text);
     C2D_TextOptimize(&parsed);
     C2D_TextGetDimensions(&parsed, size, size, &width, &height);
     C2D_DrawText(&parsed, C2D_WithColor, roundf(right - width), roundf(centerY - height / 2), 0.5f, size, size, color);
@@ -201,10 +246,10 @@ void drawCardDetails(const Game *game, const PackCard *card, float x, float bott
 {
     const Pack *pack = &game->pack;
     float width = TOP_W - x - 6;
-    float y = drawText(packString(pack, card->name), x, 8, 0.65f, CLR_TEXT, width);
-    y = drawText(packString(pack, pack->sets[card->set].name), x, y + 2, 0.42f, CLR_DIM, width) + 6;
+    float y = drawText(packCardName(pack, card), x, 8, 0.65f, CLR_TEXT, width);
+    y = drawText(packSetName(pack, card->set), x, y + 2, 0.42f, CLR_DIM, width) + 6;
     for (u32 i = 0; i < game->propertyCount && y < bottom; i++) {
-        const char *value = packProperty(pack, card, i);
+        const char *value = packPropertyText(pack, card, i);
         if (!*value)
             continue;
         y = drawText(game->properties[i].display, x, y, 0.4f, CLR_DIM, 0);

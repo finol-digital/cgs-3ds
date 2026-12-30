@@ -213,7 +213,8 @@ static bool matchesTerm(const Game *game, const PackCard *card, const Term *term
     int32_t number = 0;
     switch (term->kind) {
     case TERM_TEXT:
-        return textContains(shown, term->text);
+        return textContains(shown, term->text) ||
+               (index >= 0 && textContains(packPropertyText(&game->pack, card, index), term->text));
     case TERM_BOOLEAN:
         return isTrue(raw) == (term->number != 0);
     case TERM_MINIMUM:
@@ -232,13 +233,13 @@ static bool matchesTerm(const Game *game, const PackCard *card, const Term *term
     return (uint32_t)term->number == property->emptyFlag && strcmp(shown, property->displayEmpty) == 0;
 }
 
-static bool matchesName(const char *name, const char *words)
+static bool matchesName(const char *name, const char *translated, const char *words)
 {
     char word[sizeof((Filters *)0)->name];
     while (*words) {
         size_t length = strcspn(words, " ");
         textCopy(word, sizeof word, words, length);
-        if (!textContains(name, word))
+        if (!textContains(name, word) && !textContains(translated, word))
             return false;
         words += length;
         words += strspn(words, " ");
@@ -262,7 +263,7 @@ int searchCards(const Search *search, const Filters *filters, bool hideReprints,
     for (uint32_t i = 0; i < pack->cardCount; i++) {
         const PackCard *card = &pack->cards[search->cards[i]];
         if ((hideReprints && search->reprint[search->cards[i]]) ||
-            !matchesName(packString(pack, card->name), filters->name) ||
+            !matchesName(packString(pack, card->name), packCardName(pack, card), filters->name) ||
             !textContains(packString(pack, card->id), filters->id) ||
             !textContains(packString(pack, pack->sets[card->set].code), filters->set))
             continue;

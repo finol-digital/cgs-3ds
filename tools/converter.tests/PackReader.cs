@@ -41,6 +41,24 @@ public sealed class PackReader
     public string[] Properties(CardRecord card) =>
         Records("PROP", Meta["cardProperties"]!.Count())[(int)card.Row].Select(Str).ToArray();
 
+    /// <summary>The strings of a language in the order of docs/PACK_FORMAT.md, null where not translated.</summary>
+    public (string?[] Labels, string?[] Names, string?[][] Properties) Language(string code)
+    {
+        var language = Records("LANG", 5).Single(record => Str(record[0]) == code);
+        int width = Meta["cardProperties"]!.Count(), labels = (int)language[2], rows = _sections["PROP"].Count;
+        var names = Cards.Count + Sets.Count + _sections["DECK"].Count;
+        var all = Enumerable.Range(0, labels + names + rows * width).Select(i =>
+        {
+            var offset = U32(_sections["LIDX"].Offset + (int)language[1] + i * 4);
+            if (offset == uint.MaxValue)
+                return null;
+            Assert.True(offset < language[4]);
+            var start = _sections["LSTR"].Offset + (int)(language[3] + offset);
+            return Encoding.UTF8.GetString(_file, start, Array.IndexOf(_file, (byte)0, start) - start);
+        }).ToArray();
+        return (all[..labels], all[labels..(labels + names)], all[(labels + names)..].Chunk(Math.Max(width, 1)).ToArray());
+    }
+
     public string[] RawProperties(CardRecord card) =>
         Records("PRAW", Meta["cardProperties"]!.Count())[(int)card.Row].Select(Str).ToArray();
 

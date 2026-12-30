@@ -69,6 +69,34 @@ bool textContains(const char *text, const char *part)
     return false;
 }
 
+static int findLanguage(const char *const *codes, int count, const char *code, size_t length, bool longer)
+{
+    for (int i = 0; i < count; i++) {
+        size_t n = 0;
+        while (n < length && codes[i][n] && lower((unsigned char)codes[i][n]) == lower((unsigned char)code[n]))
+            n++;
+        if (n == length && (codes[i][n] == '\0' || (longer && codes[i][n] == '-')))
+            return i;
+    }
+    return -1;
+}
+
+int textPickLanguage(const char *const *codes, int count, const char *wanted, const char *fallback)
+{
+    size_t length = strlen(wanted);
+    while (length > 0) {
+        int found = findLanguage(codes, count, wanted, length, false);
+        if (found >= 0)
+            return found;
+        while (length > 0 && wanted[--length] != '-')
+            ;
+    }
+    int found = wanted[0] && !strchr(wanted, '-') ? findLanguage(codes, count, wanted, strlen(wanted), true) : -1;
+    if (found >= 0 || !fallback[0])
+        return found;
+    return findLanguage(codes, count, fallback, strlen(fallback), false);
+}
+
 static bool isSpace(char c)
 {
     return c == ' ' || (c >= '\t' && c <= '\r');

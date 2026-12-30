@@ -16,11 +16,12 @@ typedef enum { PROPERTY_TEXT, PROPERTY_INTEGER, PROPERTY_BOOLEAN, PROPERTY_ENUM,
 typedef struct {
     char key[GAME_TEXT], display[GAME_TEXT];
     uint32_t flag; // what filters use for it
+    bool empty;    // stands for no value
 } GameChoice;
 
 typedef struct {
     char name[GAME_TEXT], display[GAME_TEXT];
-    char displayEmpty[GAME_TEXT]; // shown if a card has no value
+    char displayEmpty[GAME_TEXT]; // the text of cards without a value, not translated
     PropertyType type;
     // Of an enum, including one for no value if displayEmpty is set.
     GameChoice *choices;
@@ -55,8 +56,13 @@ typedef struct {
     PackSection thumbs, zooms; // of the pack, where the images are
 } GameCover;
 
-const char *gameReadCover(GameCover *cover, const char *path);
+// The name is in the given language if possible.
+const char *gameReadCover(GameCover *cover, const char *path, const char *language);
 
 // Returns NULL, or a message saying why the game cannot be used.
-const char *gameOpen(Game *game, const char *path);
+const char *gameOpen(Game *game, const char *path, const char *language);
+
+// Shows the game in another language, or in the closest one it has. No other thread may read from the
+// pack meanwhile, and names of properties and choices change.
+void gameSetLanguage(Game *game, const char *language);
 void gameClose(Game *game);

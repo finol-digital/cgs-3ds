@@ -9,6 +9,7 @@
 #include "input.h"
 #include "menu.h"
 #include "play.h"
+#include "settings.h"
 #include "ui.h"
 
 #include <malloc.h>
@@ -16,8 +17,10 @@
 
 #ifdef SELFTEST
 #define SAVE_DIR MENU_DIR "/selftest" // away from real games
+#define SETTINGS SAVE_DIR "/settings.json"
 #else
 #define SAVE_DIR MENU_DIR "/saves"
+#define SETTINGS MENU_DIR "/settings.json"
 #endif
 
 typedef struct {
@@ -34,7 +37,7 @@ static void openGame(App *app, bool play)
     char path[MENU_PATH], save[MENU_PATH];
     snprintf(path, sizeof path, MENU_DIR "/%.200s", menuFile());
     snprintf(save, sizeof save, SAVE_DIR "/%.200s.save", menuFile());
-    const char *error = gameOpen(&app->game, path);
+    const char *error = gameOpen(&app->game, path, settingsLanguage());
     if (!error && (error = play ? playStart(&app->game, save) : explorerOpen(&app->game)))
         gameClose(&app->game);
     menuSetMessage(error ? error : "");
@@ -95,6 +98,7 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
     static Stats stats;
     mkdir(MENU_DIR, 0777);
     mkdir(SAVE_DIR, 0777);
+    settingsLoad(SETTINGS);
     menuFindGames();
     while (aptMainLoop()) {
         Input input;

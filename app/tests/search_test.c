@@ -83,7 +83,7 @@ static void testSearch(void)
 {
     static PackCard cards[CARDS];
     static uint32_t shown[CARDS * COUNT], raw[CARDS * COUNT];
-    static GameChoice kinds[] = {{"fire", "Fire", 1}, {"water", "Water", 2}, {"None", "None", 4}};
+    static GameChoice kinds[] = {{"fire", "Fire", 1, false}, {"water", "Water", 2, false}, {"None", "None", 4, true}};
     const PackSet sets[] = {{string("BASE"), 0}, {string("Second Set"), 0}};
     for (uint32_t i = 0; i < CARDS; i++) {
         // Packs are sorted by name, so not in this order.
@@ -139,6 +139,29 @@ static void testSearch(void)
     FINDS("power=5", "");
     FINDS("kind=1 dragon", "a1");
 
+    // Text is also found in the current language, but not other values. One label comes first.
+    static uint32_t translated[1 + CARDS + 2 + 4 * COUNT];
+    static const char translations[] = "\0Rote Ameise\0Zieh eine Karte\0Feuer";
+    memset(translated, 0xFF, sizeof translated);
+    translated[1 + 3] = 1; // a1
+    translated[1 + CARDS + 2 + RULES] = 13;
+    translated[1 + CARDS + 2 + KIND] = 29;
+    CHECK(strcmp(s_game.pack.strings + cards[3].id, "a1") == 0);
+    FINDS("ameise", "");
+    s_game.pack.translated = translated;
+    s_game.pack.translations = translations;
+    s_game.pack.labelCount = 1;
+    FINDS("ameise", "a1");
+    FINDS("dragon ROTE", "a1"); // each word in either
+    FINDS("dragon", "a1 c1");
+    FINDS("\"Card Rules:karte\"", "a1");
+    FINDS("\"Card Rules:draw a\"", "a1");
+    FINDS("kind:feuer", "a1");
+    FINDS("kind:fire", "a1 b1");
+    translated[1 + CARDS + 1] = 29;
+    CHECK(strcmp(packSetName(&s_game.pack, 1), "Feuer") == 0 && strcmp(packSetName(&s_game.pack, 0), "") == 0);
+    s_game.pack.translated = NULL;
+
     s_hideReprints = false;
     FINDS("dragon", "a1 a1.ALT c1 a2");
     FINDS("kind=2", "b1 a2");
@@ -192,11 +215,30 @@ static void testText(void)
     CHECK(!textContains("\xF0", "x") && !textContains("a\xE2\x82", "\xE2\x82\xAC"));
 }
 
+static void testLanguages(void)
+{
+    static const char *const codes[] = {"en", "zh-Hans", "pt-BR", "ES", "eng"};
+#define PICKS(wanted, fallback, index) CHECK(textPickLanguage(codes, 5, wanted, fallback) == index)
+    PICKS("en", "", 0);
+    PICKS("eng", "", 4);
+    PICKS("en-GB", "es", 0);
+    PICKS("ZH-hans-CN", "", 1);
+    PICKS("zh-Hant", "en", 0); // another script is no help
+    PICKS("pt", "en", 2);
+    PICKS("es-419", "", 3);
+    PICKS("fr", "", -1);
+    PICKS("fr", "xx", -1);
+    PICKS("", "en", 0);
+    PICKS("-", "", -1);
+    CHECK(textPickLanguage(codes, 0, "en", "en") == -1);
+}
+
 int main(void)
 {
     testSearch();
     testQueries();
     testText();
+    testLanguages();
     printf("search: ok\n");
     return 0;
 }

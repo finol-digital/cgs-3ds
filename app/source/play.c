@@ -558,7 +558,7 @@ static int menuRows(void)
 static const char *menuText(int row)
 {
     const Pack *pack = &s.game->pack;
-    return s.menu == DECK_MENU ? packString(pack, pack->decks[row].name) : s_mainRows[row];
+    return s.menu == DECK_MENU ? packDeckName(pack, row) : s_mainRows[row];
 }
 
 // Centered if it is short.

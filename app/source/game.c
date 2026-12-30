@@ -8,6 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define MAX_LANGUAGES 64
+
 static void copyText(char *out, const char *text)
 {
     textCopy(out, GAME_TEXT, text ? text : "", text ? strlen(text) : 0);
@@ -44,7 +46,26 @@ static void readCardSize(const json_t *meta, float *width, float *height)
     *height = positive(json_object_get(size, "y"), 3.5f);
 }
 
-const char *gameReadCover(GameCover *cover, const char *path)
+// The name of the game in the closest language it has.
+static const char *coverName(const json_t *meta, const char *language)
+{
+    const json_t *languages = json_object_get(meta, "languages");
+    const char *codes[MAX_LANGUAGES], *fallback = json_string_value(json_object_get(meta, "defaultLocale"));
+    int count = 0;
+    size_t i;
+    json_t *value;
+    json_array_foreach(languages, i, value) {
+        const char *code = json_string_value(json_object_get(value, "code"));
+        if (!code || count == MAX_LANGUAGES)
+            break;
+        codes[count++] = code;
+    }
+    int picked = textPickLanguage(codes, count, language, fallback ? fallback : "");
+    const char *name = json_string_value(json_object_get(json_array_get(languages, picked < 0 ? count : picked), "name"));
+    return name ? name : json_string_value(json_object_get(meta, "name"));
+}
+
+const char *gameReadCover(GameCover *cover, const char *path, const char *language)
 {
     memset(cover, 0, sizeof *cover);
     Pack pack;
@@ -53,7 +74,7 @@ const char *gameReadCover(GameCover *cover, const char *path)
         return error;
     json_t *meta = parseMeta(&pack);
     if (meta) {
-        copyText(cover->name, json_string_value(json_object_get(meta, "name")));
+        copyText(cover->name, coverName(meta, language));
         readCardSize(meta, &cover->cardWidth, &cover->cardHeight);
         uint32_t back = metaImage(&pack, meta, "cardBack"), banner = metaImage(&pack, meta, "banner");
         cover->hasCardBack = back != PACK_NONE;
@@ -107,7 +128,6 @@ static PropertyType propertyType(const json_t *property)
 static bool readProperty(GameProperty *property, const json_t *json)
 {
     copyText(property->name, json_string_value(json_object_get(json, "name")));
-    copyText(property->display, json_string_value(json_object_get(json, "display")));
     copyText(property->displayEmpty, json_string_value(json_object_get(json, "displayEmpty")));
     property->type = propertyType(json);
     if (property->type != PROPERTY_ENUM)
@@ -119,16 +139,14 @@ static bool readProperty(GameProperty *property, const json_t *json)
     if (!property->choices)
         return false;
     bool hasEmpty = property->displayEmpty[0], emptyFirst = json_is_true(json_object_get(json, "displayEmptyFirst"));
-    GameChoice empty = {.flag = 1u << (count & 31)}; // the next free bit, as in CGS
+    GameChoice empty = {.empty = true, .flag = 1u << (count & 31)}; // the next free bit, as in CGS
     strcpy(empty.key, property->displayEmpty);
-    strcpy(empty.display, property->displayEmpty);
     if (hasEmpty && emptyFirst)
         property->choices[property->choiceCount++] = empty;
     json_t *value;
     json_array_foreach(values, i, value) {
         GameChoice *choice = &property->choices[property->choiceCount++];
         copyText(choice->key, json_string_value(json_object_get(value, "key")));
-        copyText(choice->display, json_string_value(json_object_get(value, "display")));
         choice->flag = (uint32_t)json_integer_value(json_object_get(value, "flag"));
     }
     if (hasEmpty && !emptyFirst)
@@ -137,7 +155,57 @@ static bool readProperty(GameProperty *property, const json_t *json)
     return true;
 }
 
-const char *gameOpen(Game *game, const char *path)
+// Takes the names of the game, its properties and choices from the pack's current language. They are the
+// first strings of a language, in this order.
+static void readLabels(Game *game, const json_t *meta)
+{
+    const Pack *pack = &game->pack;
+    const json_t *properties = json_object_get(meta, "cardProperties");
+    uint32_t next = 0;
+#define LABEL(original) (next < pack->labelCount ? packTranslate(pack, next, original) : (original)); next++
+    const char *text = LABEL(json_string_value(json_object_get(meta, "name")));
+    copyText(game->name, text);
+    for (uint32_t i = 0; i < game->propertyCount; i++) {
+        GameProperty *property = &game->properties[i];
+        const json_t *json = json_array_get(properties, i);
+        text = LABEL(json_string_value(json_object_get(json, "display")));
+        copyText(property->display, text);
+        const char *emptyText = LABEL(property->displayEmpty);
+        const json_t *values = json_object_get(json, "values");
+        size_t value = 0;
+        for (uint32_t c = 0; c < property->choiceCount; c++) {
+            if (property->choices[c].empty) {
+                copyText(property->choices[c].display, emptyText);
+                continue;
+            }
+            text = LABEL(json_string_value(json_object_get(json_array_get(values, value++), "display")));
+            copyText(property->choices[c].display, text);
+        }
+    }
+#undef LABEL
+}
+
+static void setLanguage(Game *game, const char *language, const json_t *meta)
+{
+    const Pack *pack = &game->pack;
+    const char *codes[MAX_LANGUAGES], *fallback = json_string_value(json_object_get(meta, "defaultLocale"));
+    int count = 0;
+    for (; count < MAX_LANGUAGES && count < (int)pack->languageCount; count++)
+        codes[count] = packString(pack, pack->languages[count].code);
+    // If this fails, the game can still be used without translations.
+    packSetLanguage(&game->pack, textPickLanguage(codes, count, language, fallback ? fallback : ""));
+    readLabels(game, meta);
+}
+
+void gameSetLanguage(Game *game, const char *language)
+{
+    json_t *meta = parseMeta(&game->pack);
+    if (meta)
+        setLanguage(game, language, meta);
+    json_decref(meta);
+}
+
+const char *gameOpen(Game *game, const char *path, const char *language)
 {
     memset(game, 0, sizeof *game);
     const char *error = packOpen(&game->pack, path);
@@ -150,7 +218,6 @@ const char *gameOpen(Game *game, const char *path)
         return "The pack is damaged (metadata)";
     }
 
-    copyText(game->name, json_string_value(json_object_get(meta, "name")));
     readCardSize(meta, &game->cardWidth, &game->cardHeight);
     game->cardBack = metaImage(&game->pack, meta, "cardBack");
 
@@ -163,6 +230,7 @@ const char *gameOpen(Game *game, const char *path)
             gameClose(game);
             return "Not enough memory";
         }
+    setLanguage(game, language, meta);
     game->cardNameIsUnique = !json_is_false(json_object_get(meta, "cardNameIsUnique"));
 
     json_t *mat = json_object_get(meta, "playMatSize"), *grid = json_object_get(meta, "playMatGridCellSize");

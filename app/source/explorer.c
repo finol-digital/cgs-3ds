@@ -5,6 +5,7 @@
 #include "filter.h"
 #include "images.h"
 #include "search.h"
+#include "settings.h"
 #include "ui.h"
 
 #include <math.h>
@@ -25,10 +26,9 @@
 #define HINTS_Y 204
 
 static struct {
-    const Game *game;
+    Game *game;
     Search search;
     Filters filters;
-    bool hideReprints;
     char query[SEARCH_QUERY]; // in the search bar
     u32 *shown;
     int shownCount, selected;
@@ -39,7 +39,7 @@ static struct {
     float panY; // of the large card; 0 at the top, negative further down
     float textY, textHidden; // how far the details are scrolled, and can be
     bool filtering;
-} s = {.hideReprints = true}; // as in CGS; kept while the app runs
+} s;
 
 static void resetCard(void)
 {
@@ -51,14 +51,14 @@ static void resetCard(void)
 static void find(void)
 {
     filtersFormat(&s.filters, s.query, sizeof s.query);
-    s.shownCount = searchCards(&s.search, &s.filters, s.hideReprints, s.shown);
+    s.shownCount = searchCards(&s.search, &s.filters, g_settings.hideReprints, s.shown);
     s.selected = 0;
     s.scroll = (Scroll){0};
     s.large = false;
     resetCard();
 }
 
-const char *explorerOpen(const Game *game)
+const char *explorerOpen(Game *game)
 {
     s.game = game;
     s.shown = malloc((game->pack.cardCount + 1) * sizeof *s.shown);
@@ -192,7 +192,7 @@ static void typeSearch(void)
 static void openFilters(void)
 {
     s.filtering = true;
-    filterOpen(s.game, &s.filters, &s.hideReprints);
+    filterOpen(s.game, &s.filters);
 }
 
 static void zoom(void)
@@ -229,7 +229,15 @@ bool explorerUpdate(const Input *input)
 {
     if (s.filtering) {
         FilterResult result = filterUpdate(input);
-        s.filtering = result == FILTER_OPEN;
+        s.filtering = result == FILTER_OPEN || result == FILTER_LANGUAGE;
+        if (result == FILTER_LANGUAGE) {
+            imagesSetSource(NULL, NULL); // it reads from the pack on another thread
+            gameSetLanguage(s.game, settingsLanguage());
+            imagesSetPack(&s.game->pack);
+            filterLayout();
+        }
+        if (result != FILTER_OPEN)
+            settingsSave();
         if (result == FILTER_SEARCH)
             find();
         return true;
@@ -314,12 +322,15 @@ static void drawDetails(const PackCard *card, const char *backName, float x)
     const Pack *pack = &game->pack;
     float width = TOP_W - x - 8, start = floorf(6 - s.textY);
     C2D_DrawRectSolid(x - 6, 0, 0.5f, TOP_W - x + 6, SCREEN_H, CLR_PANEL);
-    float y = drawText(packString(pack, card->name), x, start, 0.62f, CLR_GOLD, width) + 4;
-    y = drawLine("Set", packString(pack, pack->sets[card->set].name), x, y, width);
+    float y = drawText(packCardName(pack, card), x, start, 0.62f, CLR_GOLD, width) + 4;
+    const char *set = packSetName(pack, card->set), *code = packString(pack, pack->sets[card->set].code);
+    char setText[256];
+    snprintf(setText, sizeof setText, strcmp(set, code) == 0 ? "%s" : "%s (%s)", set, code);
+    y = drawLine("Set", setText, x, y, width);
     y = drawLine("Id", packString(pack, card->id), x, y, width);
     for (u32 i = 0; i < game->propertyCount; i++)
         if (game->properties[i].type != PROPERTY_OBJECT) // not in packs
-            y = drawLine(game->properties[i].display, packProperty(pack, card, i), x, y, width);
+            y = drawLine(game->properties[i].display, packPropertyText(pack, card, i), x, y, width);
     if (backName)
         y = drawLine("Back", backName, x, y, width);
     s.textHidden = fmaxf(0, y - start + 6 - HINTS_Y);

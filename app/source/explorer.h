@@ -8,7 +8,7 @@
 #include "input.h"
 
 // The game must stay open until explorerClose(). Returns NULL, or a message.
-const char *explorerOpen(const Game *game);
+const char *explorerOpen(Game *game);
 void explorerClose(void);
 
 // Returns false to go back to the main menu.

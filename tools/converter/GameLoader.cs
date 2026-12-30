@@ -2,6 +2,7 @@
 using FinolDigital.Cgs.Json;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using static Cgs3ds.Converter.PropertyValues;
 
 namespace Cgs3ds.Converter;
 
@@ -13,6 +14,7 @@ public sealed class GameLoader
 {
     private readonly string _folder;
     private readonly CardGame _game;
+    private readonly PropertyValues _properties;
     private readonly List<string> _warnings = [];
 
     private GameLoader(string folder)
@@ -33,6 +35,7 @@ public sealed class GameLoader
 
         foreach (var definition in _game.Enums)
             definition.InitializeLookups();
+        _properties = new PropertyValues(_game);
     }
 
     public static Game Load(string folder) => new GameLoader(folder).Load();
@@ -45,11 +48,13 @@ public sealed class GameLoader
             .Select(back => (back.Id, FindImage($"backs/{back.Id}", _game.CardBackImageFileType, $"card back {back.Id}")))
             .ToList();
         var cards = LoadCards(sets, backs.Select(back => back.Id).ToHashSet());
-        return new Game(_game, sets, cards, LoadDecks(cards), backs,
+        var decks = LoadDecks(cards);
+        var languages = new Localizer(_folder, _game, _warnings).Load(cards, sets, decks.Select(deck => deck.Name));
+        return new Game(_game, _properties.Definitions, sets, cards, decks, backs,
             FindImage("CardBack", _game.CardBackImageFileType, "card back"),
             FindImage("Banner", _game.BannerImageFileType, "banner"),
             FindImage("PlayMat", _game.PlayMatImageFileType, _game.PlayMatImageUrl == null ? null : "play mat"),
-            _warnings);
+            languages, _warnings);
     }
 
     /// <summary>Fails clearly on features that would otherwise give an incomplete pack.</summary>
@@ -66,10 +71,6 @@ public sealed class GameLoader
         if (unsupported.Count > 0)
             throw new ConversionException($"{_game.Name} uses features the converter does not support yet: "
                                           + string.Join(", ", unsupported));
-
-        foreach (var property in _game.CardProperties.Where(property =>
-                     property.Type is PropertyType.Object or PropertyType.ObjectList))
-            _warnings.Add($"property {property.Name}: type {property.Type} is not supported and will be blank");
     }
 
     private List<Set> LoadSets()
@@ -87,6 +88,8 @@ public sealed class GameLoader
                 _warnings.Add($"set {code}: cards listed inside AllSets.json are not supported and were skipped");
         }
 
+        if (sets.FirstOrDefault(set => set.Code == _game.SetCodeDefault) is { } defaultSet)
+            defaultSet.Name = _game.SetNameDefault;
         return sets;
     }
 
@@ -112,8 +115,7 @@ public sealed class GameLoader
             }
 
             var name = Text(token[_game.CardNameIdentifier]);
-            var properties = _game.CardProperties.ToDictionary(property => property.Name,
-                property => new PropertyDefValuePair { Def = property, Value = PropertyValue(token, property) });
+            var properties = _properties.Read(token);
             var image = FindImage($"sets/{setCode}/{id}", _game.CardImageFileType, $"card {id}");
 
             // A card listing several backs is one card per back: "<id>" for the default back, which
@@ -141,29 +143,6 @@ public sealed class GameLoader
         if (cards.Count == 0)
             throw new ConversionException("AllCards.json has no cards");
         return cards;
-    }
-
-    private string PropertyValue(JToken card, PropertyDef property)
-    {
-        var token = card[property.Name];
-        return property.Type switch
-        {
-            PropertyType.Object or PropertyType.ObjectList => "",
-            PropertyType.ObjectEnum or PropertyType.ObjectEnumList => Join(token, property,
-                item => Text(item is JObject ? item[_game.CardPropertyIdentifier] : item)),
-            _ => Join(token, property, Text)
-        };
-    }
-
-    private static string Join(JToken? token, PropertyDef property, Func<JToken?, string> text)
-    {
-        if (token is JArray array)
-            return string.Join(EnumDef.Delimiter, array.Select(text));
-        var value = text(token);
-        return property.Delimiter.Length > 0 && property.Type is PropertyType.StringList or PropertyType.StringEnumList
-            ? string.Join(EnumDef.Delimiter, value.Split(property.Delimiter,
-                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            : value;
     }
 
     private List<GameDeck> LoadDecks(List<GameCard> cards)
@@ -205,12 +184,6 @@ public sealed class GameLoader
             throw new ConversionException($"{path}: {e.Message}");
         }
     }
-
-    private static string Text(JToken? token) => token switch
-    {
-        JValue { Value: not null } value => value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        _ => ""
-    };
 
     /// <param name="description">Names the image in a warning if it is missing; null to not warn.</param>
     private string? FindImage(string relativePath, string fileType, string? description)

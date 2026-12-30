@@ -17,6 +17,10 @@ uint32_t textNext(const char **text);
 // Whether text contains part, ignoring case.
 bool textContains(const char *text, const char *part);
 
+// Picks one of the language codes for a wanted one, ignoring case: pt-BR, else pt; and pt also takes
+// pt-BR. Otherwise the fallback, if it is there. Returns its index, or -1.
+int textPickLanguage(const char *const *codes, int count, const char *wanted, const char *fallback);
+
 // A whole number with an optional sign, and nothing else but spaces around it. Returns false if it
 // is not one or does not fit.
 bool textInteger(const char *text, size_t length, int32_t *value);

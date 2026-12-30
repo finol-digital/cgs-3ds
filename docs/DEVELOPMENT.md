@@ -201,8 +201,17 @@ the top screen the selected card with all its properties.
   enums. Use quotes around spaces, as in `"Card Type:Dragon"`.
 - **START** or the funnel opens the filters, which write such a query for you. Here you can also show
   reprints: more cards with the same name, and the same card with another back.
+- Properties inside objects have names such as `stats.power`, in queries too.
 
-Packs converted before 2026-12-30 have no enum values to choose from. Convert the game again to get them.
+Games that have translations are shown in the console's language, or the closest one they have. The
+filters have buttons to choose another, for all games. Searching finds both the translated and the
+original text. The app itself is in English. Korean and Chinese need a font from the console's system,
+which emulators may lack; the game then stays in English.
+
+These choices are kept in `cgs-3ds/settings.json` on the SD card.
+
+Packs converted before 2026-12-31 have no enum values to choose from, translations or properties inside
+objects. Convert the game again to get them.
 
 ## Testing the app
 
@@ -211,6 +220,6 @@ Packs converted before 2026-12-30 have no enum values to choose from. Convert th
   searching. The files say how to run them.
 - `make -C app clean && make -C app SELFTEST=1` builds a version that plays a fixed script with the
   three built-in games, saves screenshots to `cgs-3ds/shot-*.ppm` on the SD card, then exits. Delete
-  `cgs-3ds/selftest`, its saved games, before each run. Run
+  `cgs-3ds/selftest`, its saved games and settings, before each run. Run
   `make -C app clean` again afterwards.
 - **SELECT** in the app shows frame times, image load time and free memory.

@@ -105,6 +105,105 @@ public sealed class ConverterTests : IDisposable
     }
 
     [Fact]
+    public void PropertiesInsideObjectsAreFlattened()
+    {
+        Write("cgs.json", """
+            { "name": "Test Game", "autoUpdateUrl": "https://example.com/cgs.json",
+              "cardProperties": [
+                { "name": "stats", "type": "object", "properties": [
+                  { "name": "power", "type": "integer", "display": "Power" },
+                  { "name": "deep", "type": "object", "properties": [{ "name": "x", "type": "string" }] }] },
+                { "name": "faces", "type": "objectList", "properties": [
+                  { "name": "text", "type": "string" }, { "name": "colors", "type": "stringList" }] },
+                { "name": "rarity", "type": "objectEnum" },
+                { "name": "set.rank", "type": "stringEnum" },
+                { "name": "cost", "type": "stringList" },
+                { "name": "rules", "type": "escapedString" }
+              ],
+              "enums": [{ "property": "set.rank", "values": { "h": "High" } }] }
+            """);
+        Write("AllCards.json", """
+            [
+              { "id": "a", "name": "A", "set": { "rank": "h" }, "stats": { "power": 3, "deep": { "x": "y<br/>z" } },
+                "faces": [{ "text": "one", "colors": ["r", "g"] }, { "text": "two" }],
+                "rarity": { "id": "rare" }, "cost": "WU", "rules": "a\\b" },
+              { "id": "b", "name": "B", "stats": null, "faces": { "text": "not a list" }, "cost": ["10", "2"] }
+            ]
+            """);
+        var pack = Convert(expectedWarnings: 2); // no images
+        Assert.Equal(["stats.power", "stats.deep.x", "faces.text", "faces.colors", "rarity", "set.rank", "cost", "rules"],
+            pack.Meta["cardProperties"]!.Select(property => (string?)property["name"]));
+        Assert.Equal(["Power", "x"], pack.Meta["cardProperties"]!.Take(2).Select(property => (string?)property["display"]));
+        Assert.Equal("High", (string?)pack.Meta["cardProperties"]![5]!["values"]![0]!["display"]);
+        Assert.Equal(["3", "y\nz", "one | two", "r, g | ", "rare", "High", "W | U", "ab"], pack.Properties(pack.Cards[0]));
+        Assert.Equal("h", pack.RawProperties(pack.Cards[0])[5]);
+        Assert.Equal(["", "", "", "", "", "", "10 | 2", ""], pack.Properties(pack.Cards[1]));
+    }
+
+    private void WriteLanguages() => Write("cgs.json", Definition.Replace("\"enums\":", """
+        "localization": { "defaultLocale": "en", "locales": {
+          "en": { "inline": { "game": { "name": "Test Game!" } } },
+          "de": { "url": "de.json" },
+          "fr": { "url": "https://example.com/fr.json" } } },
+        "enums":
+        """));
+
+    [Fact]
+    public void LanguagesHoldWhatTheyTranslate()
+    {
+        WriteLanguages();
+        Write("de.json", """
+            { "cardNames": { "Ant": "Ameise" },
+              "cards": { "a2": { "name": "Zweite Ameise" }, "z": { "properties": { "tags": "Streifen" } } },
+              "properties": { "power": { "display": "Kraft", "displayEmpty": "keine" } },
+              "enums": { "kind": { "0x1": "Feuer" } },
+              "sets": { "S1": { "name": "Erstes Set" } }, "decks": { "Starter": { "name": "Anfang" } } }
+            """);
+        var pack = Convert(expectedWarnings: 1); // fr was never downloaded
+        Assert.Equal(["en", "de"], pack.Meta["languages"]!.Select(language => (string?)language["code"]));
+        Assert.Equal("en", (string?)pack.Meta["defaultLocale"]);
+        Assert.Equal("Test Game!", (string?)pack.Meta["languages"]![1]!["name"]);
+
+        var (labels, names, properties) = pack.Language("de");
+        Assert.Equal((IEnumerable<string?>)["Test Game!", null, null, "Feuer", null, "Kraft", "keine", null, null], labels);
+        Assert.Equal((IEnumerable<string?>)["Ameise", "Zweite Ameise", null, null, null, null, "Erstes Set", null, "Anfang"], names);
+        Assert.Equal((IEnumerable<string?>)["Feuer | Water", null, "Streifen"], properties[pack.Cards.Single(card => card.Id == "z").Row]);
+        Assert.Equal((IEnumerable<string?>)[null, "keine", null], properties[pack.Cards.Single(card => card.Id == "a1").Row]);
+        Assert.Equal("Ant", pack.Cards[0].Name);
+        Assert.All(pack.Language("en").Names, Assert.Null);
+    }
+
+    [Fact]
+    public void LanguagesDownloadedByCgsAreUsed()
+    {
+        WriteLanguages();
+        Write("de.json", "{}");
+        Write("localization/catalogs/k.1.data", """{ "cardNames": { "Ant": "Fourmi" } }""");
+        Write("localization/state.json", """
+            { "version": 1, "entries": { "k": { "file": "k.1.data", "origin": "https://example.com/fr.json",
+              "identity": { "game": "x", "locale": "fr", "source": "https://example.com/fr.json", "target": "", "category": "catalogs" } } } }
+            """);
+        Assert.Equal("Fourmi", Convert().Language("fr").Names[0]);
+    }
+
+    [Fact]
+    public void LanguageFilesOutsideTheGameFolderAreNotRead()
+    {
+        var outside = _folder + ".json";
+        File.WriteAllText(outside, """{ "cardNames": { "Ant": "Secret" } }""");
+        try
+        {
+            WriteLanguages();
+            File.CreateSymbolicLink(Path.Combine(_folder, "de.json"), outside);
+            Assert.Equal(["en"], Convert(expectedWarnings: 2).Meta["languages"]!.Select(language => (string?)language["code"]));
+        }
+        finally
+        {
+            File.Delete(outside);
+        }
+    }
+
+    [Fact]
     public void SetsMissingFromAllSetsAreAdded() =>
         Assert.Equal([("S1", "First Set"), ("S2", "S2")], Convert().Sets);
 

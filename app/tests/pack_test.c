@@ -14,9 +14,32 @@
 #define COPY "pack_test.tmp"
 #define IMAGE_CAPACITY (1u << 20)
 
-static unsigned readAll(Pack *pack, unsigned char *image)
+// The text to show, in the current language.
+static unsigned readTexts(const Pack *pack)
 {
     unsigned sum = 0;
+    for (uint32_t i = 0; i < pack->labelCount; i++)
+        sum += strlen(packTranslate(pack, i, ""));
+    for (uint32_t i = 0; i < pack->cardCount; i++) {
+        const PackCard *card = &pack->cards[i];
+        sum += strlen(packCardName(pack, card)) + strlen(packSetName(pack, card->set));
+        for (uint32_t p = 0; p < pack->propertyCount; p++)
+            sum += strlen(packPropertyText(pack, card, p));
+    }
+    for (uint32_t i = 0; i < pack->deckCount; i++)
+        sum += strlen(packDeckName(pack, i));
+    return sum;
+}
+
+static unsigned readAll(Pack *pack, unsigned char *image)
+{
+    unsigned sum = readTexts(pack);
+    for (uint32_t i = 0; i < pack->languageCount && i < 100; i++) {
+        sum += strlen(packString(pack, pack->languages[i].code));
+        packSetLanguage(pack, i);
+        sum += readTexts(pack);
+    }
+    packSetLanguage(pack, -1);
     for (uint32_t i = 0; i < pack->cardCount; i++) {
         const PackCard *card = &pack->cards[i];
         sum += strlen(packString(pack, card->id)) + strlen(packString(pack, card->name));
@@ -66,6 +89,11 @@ int main(int argc, char **argv)
             if (!packReadImage(&pack, i, false, image, IMAGE_CAPACITY) ||
                 !packReadImage(&pack, i, true, image, IMAGE_CAPACITY)) {
                 fprintf(stderr, "%s: image %u cannot be read\n", argv[a], (unsigned)i);
+                return 1;
+            }
+        for (uint32_t i = 0; i < pack.languageCount; i++)
+            if ((error = packSetLanguage(&pack, i))) {
+                fprintf(stderr, "%s: language %u: %s\n", argv[a], (unsigned)i, error);
                 return 1;
             }
         readAll(&pack, image);

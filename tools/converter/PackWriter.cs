@@ -28,7 +28,6 @@ public static class PackWriter
     {
         var strings = new StringTable();
         var images = new ImageTable();
-        var definition = game.Definition;
 
         // Special images first, so the ones every screen needs sit together.
         var cardBack = images.Add(game.CardBackPath);
@@ -50,19 +49,20 @@ public static class PackWriter
         var cardIndexes = new Dictionary<GameCard, uint>(ReferenceEqualityComparer.Instance);
         var setIndexes = game.Sets.Select((set, index) => (set.Code, index)).ToDictionary(x => x.Code, x => (uint)x.index);
         var backIndexes = game.Backs.Select((back, index) => (back.Id, index)).ToDictionary(x => x.Id, x => (uint)x.index);
-        foreach (var card in game.Cards
+        var sorted = game.Cards
                      .OrderBy(card => card.Card.Name, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(card => card.Card.SetCode, StringComparer.Ordinal)
-                     .ThenBy(card => card.Card.Id, StringComparer.Ordinal))
+                     .ThenBy(card => card.Card.Id, StringComparer.Ordinal).ToList();
+        foreach (var card in sorted)
         {
             if (!propertyRows.TryGetValue(card.Row, out var row))
             {
                 propertyRows[card.Row] = row = (uint)propertyRows.Count;
-                properties.Record(definition.CardProperties
-                    .Select(property => strings.Add(card.Card.GetPropertyValueString(property.Name))).ToArray());
+                properties.Record(game.Properties
+                    .Select(property => strings.Add(card.Card.GetPropertyValueString(property.Path))).ToArray());
                 var values = card.Card.CloneProperties();
-                rawProperties.Record(definition.CardProperties
-                    .Select(property => strings.Add(values[property.Name].Value)).ToArray());
+                rawProperties.Record(game.Properties
+                    .Select(property => strings.Add(values[property.Path].Value)).ToArray());
             }
 
             cardIndexes[card] = (uint)cards.Count;
@@ -83,11 +83,59 @@ public static class PackWriter
         var meta = new Section("META");
         meta.Bytes(Encoding.UTF8.GetBytes(Metadata(game, cardBack, banner, playMat)));
         var (index, thumbnails, zooms) = images.Build();
+        var (languages, languageIndexes, languageStrings) = Languages(game, sorted, strings);
         var text = new Section("STRS");
         text.Bytes(strings.ToArray());
 
-        return Assemble([meta, text, sets, backs, cards, properties, rawProperties, decks, deckCards, index, thumbnails, zooms]);
+        return Assemble([meta, text, sets, backs, cards, properties, rawProperties, decks, deckCards, languages, languageIndexes,
+            languageStrings, index, thumbnails, zooms]);
     }
+
+    /// <summary>
+    /// For each language, what is not the same as in the rest of the pack. Each has its own strings, so that a
+    /// console needs to load only one language.
+    /// </summary>
+    private static (Section Languages, Section Indexes, Section Strings) Languages(Game game, List<GameCard> cards,
+        StringTable strings)
+    {
+        Section languages = new("LANG"), indexes = new("LIDX"), texts = new("LSTR");
+        var rows = cards.DistinctBy(card => card.Row).ToList(); // in the order of PROP
+        foreach (var (code, to) in game.Languages)
+        {
+            var own = new StringTable();
+            uint Add(string canonical, string translated) => canonical == translated ? None : own.Add(translated);
+            var index = new List<uint> { Add(game.Definition.Name, to.GameName) };
+            foreach (var (path, property) in game.Properties)
+            {
+                var label = Label(property);
+                index.Add(Add(label, to.PropertyLabel(path, label)));
+                index.Add(Add(property.DisplayEmpty, to.EmptyLabel(path, property.DisplayEmpty)));
+                if (Enum(game, path) is { } definition)
+                    index.AddRange(definition.Values.Select(value =>
+                        Add(value.Value, to.EnumLabel(path, value.Key, value.Value))));
+            }
+
+            var labels = (uint)index.Count;
+            index.AddRange(cards.Select(card => Add(card.Card.Name, to.CardName(card.Card))));
+            index.AddRange(game.Sets.Select(set => Add(set.Name, to.SetName(set))));
+            index.AddRange(game.Decks.Select(deck => Add(deck.Name, to.DeckName(deck.Name, true))));
+            foreach (var card in rows)
+                index.AddRange(game.Properties.Select(property => Add(
+                    card.Card.GetPropertyValueString(property.Path), to.PropertyValue(card.Card, property.Path))));
+
+            var text = own.ToArray();
+            languages.Record(strings.Add(code), (uint)indexes.Length, labels, texts.Bytes(text), (uint)text.Length);
+            indexes.Record(index.ToArray());
+        }
+
+        return (languages, indexes, texts);
+    }
+
+    private static string Label(PropertyDef property) =>
+        property.Display.Length > 0 ? property.Display : property.Name;
+
+    private static EnumDef? Enum(Game game, string path) =>
+        game.Definition.Enums.FirstOrDefault(definition => definition.Property == path);
 
     private static string Metadata(Game game, uint cardBack, uint banner, uint playMat)
     {
@@ -101,14 +149,14 @@ public static class PackWriter
             RulesUrl = g.RulesUrl?.OriginalString,
             g.CardSize,
             g.CardPrimaryProperty,
-            CardProperties = g.CardProperties.Select(property => new
+            CardProperties = game.Properties.Select(property => new
             {
-                property.Name,
-                Display = property.Display.Length > 0 ? property.Display : property.Name,
-                property.Type,
-                DisplayEmpty = property.DisplayEmpty.Length > 0 ? property.DisplayEmpty : null,
-                DisplayEmptyFirst = property.DisplayEmptyFirst ? true : (bool?)null,
-                Values = EnumValues(g, property.Name)
+                Name = property.Path,
+                Display = Label(property.Definition),
+                property.Definition.Type,
+                DisplayEmpty = property.Definition.DisplayEmpty.Length > 0 ? property.Definition.DisplayEmpty : null,
+                DisplayEmptyFirst = property.Definition.DisplayEmptyFirst ? true : (bool?)null,
+                Values = EnumValues(game, property.Path)
             }),
             g.CardNameIsUnique,
             g.CardRotationDefault,
@@ -125,6 +173,8 @@ public static class PackWriter
             g.GameStartPointsCount,
             g.PlayMatSize,
             g.PlayMatGridCellSize,
+            g.Localization?.DefaultLocale,
+            Languages = game.Languages.Select(language => new { language.Code, Name = language.Texts.GameName }),
             Images = new { CardBack = Image(cardBack), Banner = Image(banner), PlayMat = Image(playMat) }
         }, new JsonSerializerSettings
         {
@@ -135,13 +185,12 @@ public static class PackWriter
     }
 
     /// <summary>What an enum property can be, with the bit that filters use for each. Null for others.</summary>
-    private static object? EnumValues(CardGame game, string property) =>
-        game.Enums.FirstOrDefault(definition => definition.Property == property) is not { } definition
-            ? null
-            : definition.Values.Select(value => new
-            {
-                value.Key, Display = value.Value, Flag = definition.Lookups.GetValueOrDefault(value.Key)
-            });
+    private static object? EnumValues(Game game, string path) => Enum(game, path) is not { } definition
+        ? null
+        : definition.Values.Select(value => new
+        {
+            value.Key, Display = value.Value, Flag = definition.Lookups.GetValueOrDefault(value.Key)
+        });
 
     private static byte[] Assemble(Section[] sections)
     {

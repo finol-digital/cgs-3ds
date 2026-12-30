@@ -15,6 +15,7 @@ public sealed record GameDeck(string Name, IReadOnlyList<(GameCard Card, int Cou
 
 public sealed record Game(
     CardGame Definition,
+    IReadOnlyList<(string Path, PropertyDef Definition)> Properties,
     IReadOnlyList<Set> Sets,
     IReadOnlyList<GameCard> Cards,
     IReadOnlyList<GameDeck> Decks,
@@ -22,4 +23,5 @@ public sealed record Game(
     string? CardBackPath,
     string? BannerPath,
     string? PlayMatPath,
+    IReadOnlyList<(string Code, LocalizationContext Texts)> Languages,
     IReadOnlyList<string> Warnings);

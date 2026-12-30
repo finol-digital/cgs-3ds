@@ -34,6 +34,9 @@ length in bytes, and record count. Sections start on 16-byte boundaries. Ignore 
 | `PRAW` | one string per `cardProperties` entry | The values as in the game's data, for filters. Several values are joined with ` \| `. Same records as `PROP`. Older packs lack this section |
 | `DECK` | string name, first `DCRD` record, number of `DCRD` records | |
 | `DCRD` | card, count | |
+| `LANG` | string code, offset in `LIDX`, number of labels, offset in `LSTR`, length in `LSTR` | The languages of the game, such as `pt-BR`. Older packs lack this and the next two sections |
+| `LIDX` | – | Strings of each language, below |
+| `LSTR` | – | The text of each language, NUL-terminated |
 | `IMGS` | thumbnail offset, thumbnail length, zoom offset, zoom length | Offsets are within `THMB` and `ZOOM` |
 | `THMB`, `ZOOM` | – | `.t3x` textures |
 
@@ -41,6 +44,18 @@ length in bytes, and record count. Sections start on 16-byte boundaries. Ignore 
 game's default back, and *image* is `NONE` if the game has no image. A game card that lists several
 `backs` becomes one card per back: `<id>` for the default, `<id>.<back id>` for others. They share
 an image and property row.
+
+### Languages
+
+A client loads one language: its part of `LIDX` and `LSTR`. The part of `LIDX` has a string for each of:
+
+1. The labels: the name of the game, then for each of `cardProperties` its `display`, its `displayEmpty`
+   and the `display` of each of its `values`
+2. The name of each `CARD`, `SETS` and `DECK` record
+3. The text of each property, as in `PROP`
+
+Here a string is an offset into the language's part of `LSTR`, or `NONE` if it is the same as in the rest
+of the pack. Where a translation is missing, these already are those of the game's default language.
 
 ## Images
 
@@ -58,7 +73,10 @@ takes at most 32 KB or 512 KB of texture memory.
 such as `name`, `cardSize`, `cardProperties` and `gamePlayZones`. It differs in these:
 
 - `id`: the CGS game id, `<name>@<host>`
-- `cardProperties`: `display` is always set. Enums have `values`, a list of `key`, `display` and
+- `languages`: for each `LANG` record, its `code` and the translated `name` of the game. `defaultLocale` is
+  the one to use if the user's language is missing
+- `cardProperties`: those inside objects are listed by their path, such as `stats.attack` or
+  `faces[].text`, instead of the object. `display` is always set. Enums have `values`, a list of `key`, `display` and
   `flag`, the bit CGS uses for it in searches such as `suit=4`
 - `gameStartDecks`: names of `DECK` entries
 - `images`: image indexes for `cardBack`, `banner` and `playMat`, each left out if missing

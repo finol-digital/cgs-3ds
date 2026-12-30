@@ -4,6 +4,7 @@
 
 #include "game.h"
 #include "images.h"
+#include "settings.h"
 #include "ui.h"
 #include "version.h" // written by the Makefile
 
@@ -35,6 +36,7 @@ static MenuGame s_games[MAX_GAMES];
 static int s_count, s_selected;
 static float s_slide; // how far the cards are to the right of their place, in cards
 static char s_message[128];
+static char s_language[16]; // of the names
 
 static struct {
     bool active, dragging;
@@ -83,6 +85,10 @@ static size_t readCoverImage(void *games, u32 image, bool zoom, void *buffer, si
 
 void menuLoadImages(void)
 {
+    if (strcmp(s_language, settingsLanguage()) != 0) {
+        menuFindGames(); // also calls this again
+        return;
+    }
     imagesSetSource(readCoverImage, s_games);
 }
 
@@ -98,6 +104,10 @@ static void nameFromFile(GameCover *cover, const char *file)
 
 void menuFindGames(void)
 {
+    char selected[MENU_PATH] = "";
+    if (s_selected < s_count)
+        strcpy(selected, s_games[s_selected].file);
+    snprintf(s_language, sizeof s_language, "%s", settingsLanguage());
     imagesSetSource(NULL, NULL); // the worker thread reads s_games
     s_count = 0;
     s_slide = 0;
@@ -119,7 +129,7 @@ void menuFindGames(void)
         char path[MENU_PATH];
         snprintf(path, sizeof path, MENU_DIR "/%.200s", game->file);
         // A damaged pack is still listed. Opening it says what is wrong.
-        if (gameReadCover(&game->cover, path)) {
+        if (gameReadCover(&game->cover, path, s_language)) {
             memset(&game->cover, 0, sizeof game->cover);
             game->cover.cardWidth = 2.5f;
             game->cover.cardHeight = 3.5f;
@@ -129,8 +139,10 @@ void menuFindGames(void)
     }
     closedir(directory);
     qsort(s_games, s_count, sizeof *s_games, compareGames);
-    if (s_selected >= s_count)
-        s_selected = 0;
+    s_selected = 0;
+    for (int i = 0; i < s_count; i++)
+        if (strcmp(s_games[i].file, selected) == 0)
+            s_selected = i;
     menuLoadImages();
 }
 
