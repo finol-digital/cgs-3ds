@@ -36,6 +36,11 @@ a New Nintendo 2DS XL dev/debug unit. Requirements:
 
 ### Debug-unit specifics (verify in Phase 0)
 
+**Resolved 2026-12-22:** the unit boots into CTR DevMenu, which installs and runs our dev-signed
+`.cia` (`make cia`) on stock firmware. No CFW, ntrboot or NAND changes are needed. These builds are
+limited to 64 MB of memory, so size the Phase 2 budgets for that. The notes below apply only
+if a firmware-level change is ever needed.
+
 The debug unit runs development-signed firmware. Before changing anything on it:
 
 1. Find out its exact type (e.g. PARTNER-CTR Debugger vs. a CTR debug "panda" unit), firmware version, and region.
@@ -130,7 +135,6 @@ and JavaScript (web) implementations stay compatible.
 
 ## Open questions
 
-- Exact debug-unit model and firmware, and the safest homebrew route (Phase 0).
 - CTP encoding (CBOR vs. custom binary) and how much game-rule logic runs on
   the host vs. on each client.
 - Whether CTP should replace NGO in CGS/XR or exist next to it permanently.
