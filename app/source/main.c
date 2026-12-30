@@ -9,6 +9,7 @@
 
 #include <ctype.h>
 #include <dirent.h>
+#include <malloc.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -535,9 +536,9 @@ static void updateStats(Stats *stats)
         return;
     snprintf(stats->text, sizeof stats->text,
              "last 120 frames: %d late, worst %.1f ms\nCPU %.1f ms  GPU %.1f ms  last load %lu ms\n"
-             "free: %lu KB linear, %lu KB total",
+             "free: %lu KB for textures, %lu KB other",
              stats->late, stats->worst, C3D_GetProcessingTime(), C3D_GetDrawingTime(), imagesLastLoadMs(),
-             linearSpaceFree() / 1024, osGetMemRegionFree(MEMREGION_APPLICATION) / 1024);
+             linearSpaceFree() / 1024, (envGetHeapSize() - (u32)mallinfo().uordblks) / 1024);
     stats->frames = stats->late = 0;
     stats->worst = 0;
 }
