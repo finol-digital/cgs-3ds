@@ -106,3 +106,21 @@ Consoles running custom firmware use the `.3dsx` instead:
 - Open the Homebrew Launcher, press **Y** to wait for 3dslink, then run `make -C app run`
   (or `3dslink app/cgs-3ds.3dsx -a <console IP>`) on the PC. The PC and console must be on the
   same network.
+
+## Game packs
+
+The converter needs the [.NET 10 SDK](https://dotnet.microsoft.com/download). Give it a game folder
+as CGS stores it (with `cgs.json`, `AllCards.json`, images and decks). The built-in games are in
+`Assets/StreamingAssets` of the
+[Card-Game-Simulator](https://github.com/finol-digital/Card-Game-Simulator) repo:
+
+```sh
+dotnet run --project tools/converter -- "<StreamingAssets>/Standard Playing Cards@www.cardgamesimulator.com"
+```
+
+This writes `packs/Standard-Playing-Cards.cgspack`. Missing images and unknown deck cards are
+reported as warnings. Games using features that are not supported yet are refused, with the reason.
+Do not commit packs or game images to this repo.
+
+Run the tests with `dotnet test tools/converter.tests`. Set `CGS_GAMES_DIR` to the
+`StreamingAssets` folder to include the ones that convert the built-in games.

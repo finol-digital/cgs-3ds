@@ -1,0 +1,61 @@
+# Game pack format (`.cgspack`), version 1
+
+A pack is one file holding everything the 3DS client needs for one game. `tools/converter` writes
+it. One file is quicker to send and copy than thousands of small ones, FAT32 slows down in large
+folders, and card ids need not be valid file names.
+
+All numbers are little-endian `u32` unless noted. `NONE` is `0xFFFFFFFF`. Everything the client
+reads often is a fixed-size record, so it can seek to record *n* without parsing.
+
+## Header (48 bytes)
+
+| Offset | Type | Field |
+|--------|------|-------|
+| 0 | 4 bytes | `CGSP` |
+| 4 | u16 | Version (1). Clients must refuse other versions |
+| 6 | u16 | Section count |
+| 8 | u32 | File size |
+| 12 | u32 | 0 |
+| 16 | 32 bytes | SHA-256 of everything after the header. Identifies the pack's content |
+
+The section table follows, 16 bytes each: a 4-character tag, offset from the start of the file,
+length in bytes, and record count. Sections start on 16-byte boundaries. Ignore unknown tags.
+
+## Sections
+
+| Tag | Record fields | Notes |
+|-----|---------------|-------|
+| `META` | – | UTF-8 JSON, below |
+| `STRS` | – | NUL-terminated UTF-8 strings. A *string* field elsewhere is an offset into this section; 0 is empty |
+| `SETS` | string code, string name | |
+| `BACK` | string id, image | Extra card backs. The default back is in `META` |
+| `CARD` | string id, string name, set, back, image, property row, source position | Sorted by name (ignoring case), then set, then id |
+| `PROP` | one string per `cardProperties` entry | The text to show, with enums already resolved. Several values are joined with ` \| ` |
+| `DECK` | string name, first `DCRD` record, number of `DCRD` records | |
+| `DCRD` | card, count | |
+| `IMGS` | thumbnail offset, thumbnail length, zoom offset, zoom length | Offsets are within `THMB` and `ZOOM` |
+| `THMB`, `ZOOM` | – | `.t3x` textures |
+
+*set*, *back*, *image*, *property row* and *card* are record indexes. *back* is `NONE` for the
+game's default back, and *image* is `NONE` if the game has no image. A game card that lists several
+`backs` becomes one card per back: `<id>` for the default, `<id>.<back id>` for others. They share
+an image and property row.
+
+## Images
+
+Each image is a standard `.t3x` (load it with `Tex3DS_TextureImport`) with one sub-texture and LZ11
+compression. Opaque images are RGB565, others RGBA8 with straight alpha.
+
+Images keep their own aspect ratio, which can differ slightly from `cardSize`, and are never
+enlarged. Thumbnails fit 64×128 and zooms 256×512 (or 128×64 and 512×256 for wide images), so one
+takes at most 32 KB or 512 KB of texture memory.
+
+## Metadata
+
+`META` uses the names and meanings of
+[cgs.json](https://github.com/finol-digital/FinolDigital.Cgs.Json) for the fields the client needs,
+such as `name`, `cardSize`, `cardProperties` and `gamePlayZones`. It differs in these:
+
+- `id`: the CGS game id, `<name>@<host>`
+- `gameStartDecks`: names of `DECK` entries
+- `images`: image indexes for `cardBack`, `banner` and `playMat`, each left out if missing
