@@ -26,6 +26,12 @@ static unsigned readAll(Pack *pack, unsigned char *image)
         for (uint32_t p = 0; p < pack->propertyCount; p++)
             sum += strlen(packProperty(pack, card, p));
     }
+    for (uint32_t i = 0; i < pack->deckCount; i++) {
+        const PackDeck *deck = &pack->decks[i];
+        sum += strlen(packString(pack, deck->name));
+        for (uint32_t n = 0; n < deck->count && n < 100000; n++)
+            sum += pack->cards[pack->deckCards[deck->first + n].card].order;
+    }
     for (uint32_t i = 0; i < pack->imageCount; i++)
         sum += packReadImage(pack, i, false, image, IMAGE_CAPACITY) +
                packReadImage(pack, i, true, image, IMAGE_CAPACITY);
