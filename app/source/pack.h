@@ -28,6 +28,15 @@ typedef struct {
 } PackCard;
 
 typedef struct {
+    uint32_t name;         // string
+    uint32_t first, count; // deckCards
+} PackDeck;
+
+typedef struct {
+    uint32_t card, count;
+} PackDeckCard;
+
+typedef struct {
     uint32_t thumbOffset, thumbLength, zoomOffset, zoomLength;
 } PackImage;
 
@@ -44,8 +53,11 @@ typedef struct {
     const PackBack *backs;
     const PackCard *cards;
     const uint32_t *properties; // propertyCount strings per row
+    const PackDeck *decks;
+    const PackDeckCard *deckCards;
     const PackImage *images;
     uint32_t stringsLength, setCount, backCount, cardCount, rowCount, propertyCount, imageCount;
+    uint32_t deckCount, deckCardCount;
     PackSection thumbs, zooms;
 } Pack;
 

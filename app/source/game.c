@@ -25,6 +25,24 @@ static float positive(const json_t *value, float fallback)
     return number > 0.01 && number < 1000 ? (float)number : fallback;
 }
 
+static void findStartDecks(Game *game, const json_t *names)
+{
+    const Pack *pack = &game->pack;
+    size_t i;
+    json_t *value;
+    json_array_foreach(names, i, value) {
+        const char *name = json_string_value(value);
+        for (uint32_t deck = 0; name && deck < pack->deckCount; deck++)
+            if (game->startDeckCount < GAME_MAX_START_DECKS &&
+                strcmp(packString(pack, pack->decks[deck].name), name) == 0) {
+                game->startDecks[game->startDeckCount++] = deck;
+                break;
+            }
+    }
+    if (game->startDeckCount == 0 && pack->deckCount > 0)
+        game->startDeckCount = 1; // the first deck
+}
+
 const char *gameOpen(Game *game, const char *path)
 {
     memset(game, 0, sizeof *game);
@@ -58,6 +76,18 @@ const char *gameOpen(Game *game, const char *path)
     for (uint32_t i = 0; i < game->propertyCount; i++)
         copyText(game->properties[i],
                  json_string_value(json_object_get(json_array_get(properties, i), "display")));
+
+    json_t *mat = json_object_get(meta, "playMatSize"), *grid = json_object_get(meta, "playMatGridCellSize");
+    game->matWidth = positive(json_object_get(mat, "x"), 36);
+    game->matHeight = positive(json_object_get(mat, "y"), 36);
+    game->gridX = positive(json_object_get(grid, "x"), 0.5f);
+    game->gridY = positive(json_object_get(grid, "y"), 0.5f);
+    game->rotation = positive(json_object_get(meta, "gameCardRotationDegrees"), 90);
+    const char *action = json_string_value(json_object_get(meta, "gameDefaultCardAction"));
+    game->rotateByDefault = action && strcmp(action, "rotate") == 0;
+    json_int_t hand = json_integer_value(json_object_get(meta, "gameStartHandCount"));
+    game->startHand = hand > 0 && hand < 1000 ? hand : 0;
+    findStartDecks(game, json_object_get(meta, "gameStartDecks"));
     json_decref(meta);
     return NULL;
 }

@@ -122,7 +122,7 @@ This writes `packs/Standard-Playing-Cards.cgspack`. Missing images and unknown d
 reported as warnings. Games using features that are not supported yet are refused, with the reason.
 Do not commit packs or game images to this repo.
 
-To view a pack, put it in the SD card's `cgs-3ds` folder. CGS Receiver does that when you send one:
+To play a pack, put it in the SD card's `cgs-3ds` folder. CGS Receiver does that when you send one:
 
 ```sh
 curl -T packs/Standard-Playing-Cards.cgspack http://<console IP>:8000/
@@ -133,10 +133,22 @@ In Azahar, the SD card is `~/.local/share/azahar-emu/sdmc` on Linux.
 Run the tests with `dotnet test tools/converter.tests`. Set `CGS_GAMES_DIR` to the
 `StreamingAssets` folder to include the ones that convert the built-in games.
 
+## Playing
+
+Pick a game with **A** to play it, or **Y** to browse its cards. The game's starting deck is
+shuffled and the opening hand dealt. The top screen shows the selected card and what the buttons do.
+
+- **Drag** a card to move it. This takes the top card off a stack. Drop it on another card to stack
+  them, or at the bottom of the screen to hold it in your hand. Cards snap to the game's grid.
+- **Hold L and drag** to move a whole stack.
+- **Double tap** flips a card, or rotates it in games such as Dominoes that say so.
+- **Circle Pad** moves the table, also while dragging.
+- **B** or **START** opens the menu to deal again or leave. Games in progress are not saved yet.
+
 ## Testing the app
 
-- `app/tests/pack_test.c` tests the pack reader on the PC, including with damaged packs. The file
-  says how to run it.
+- `app/tests/pack_test.c` tests the pack reader on the PC, including with damaged packs, and
+  `app/tests/table_test.c` the rules of the card table. The files say how to run them.
 - `make -C app clean && make -C app SELFTEST=1` builds a version that plays a fixed script with the
   three built-in games, saves screenshots to `cgs-3ds/shot-*.ppm` on the SD card, then exits. Run
   `make -C app clean` again afterwards.

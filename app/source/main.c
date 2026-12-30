@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 //
-// Card viewer: pick a game pack from the SD card and browse its cards. The bottom screen shows the
-// cards, the top screen the selected one.
+// Lists the game packs on the SD card, and shows all cards of a game: the bottom screen shows the
+// cards, the top screen the selected one. The card table is in play.c.
 
 #include "game.h"
 #include "images.h"
 #include "input.h"
+#include "play.h"
+#include "ui.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -16,29 +18,15 @@
 #include <strings.h>
 #include <sys/stat.h>
 
-#define TOP_W 400
-#define BOTTOM_W 320
-#define SCREEN_H 240
 #define PACK_DIR "sdmc:/cgs-3ds"
 #define MAX_PACKS 64
 #define MAX_PATH 256
 
-#define BAR_H 20
 #define LIST_ROW_H 40
 #define COLUMNS 4
 #define COLUMN_W (BOTTOM_W / COLUMNS)
-#define THUMB_W 64
-#define THUMB_H 128
 #define GAP 8
 #define TAP_DISTANCE 6
-
-#define COLOR(r, g, b) C2D_Color32(r, g, b, 0xFF)
-#define CLR_TABLE COLOR(0x1B, 0x5E, 0x20)
-#define CLR_BAR COLOR(0x10, 0x38, 0x13)
-#define CLR_TEXT COLOR(0xFF, 0xFF, 0xFF)
-#define CLR_DIM COLOR(0xB7, 0xD8, 0xB9)
-#define CLR_SELECTED COLOR(0xFF, 0xC1, 0x07)
-#define CLR_BLANK COLOR(0x2E, 0x7D, 0x32)
 
 // Vertical scrolling by touch, with momentum.
 typedef struct {
@@ -55,7 +43,8 @@ typedef struct {
     int packCount, packSelected;
     Scroll packScroll;
 
-    bool open; // whether a game is
+    bool open;    // whether a game is
+    bool playing; // at the table, instead of browsing the cards
     Game game;
     u32 *shown; // cards passing the search, one per group of cards that differ only in their back
     int shownCount, selected;
@@ -68,29 +57,6 @@ typedef struct {
 } App;
 
 static App s_app;
-static C2D_TextBuf s_text;
-
-// --- Text ---
-
-static float drawText(const char *text, float x, float y, float size, u32 color, float wrap)
-{
-    C2D_Text parsed;
-    C2D_TextParse(&parsed, s_text, text);
-    C2D_TextOptimize(&parsed);
-    float height;
-    if (wrap > 0) {
-        C2D_DrawText(&parsed, C2D_WithColor | C2D_WordWrap, x, y, 0.5f, size, size, color, wrap);
-        // Lines after wrapping are not reported, so estimate them from the unwrapped width.
-        float width;
-        C2D_TextGetDimensions(&parsed, size, size, &width, &height);
-        height *= ceilf(width * 1.1f / wrap);
-    } else {
-        C2D_DrawText(&parsed, C2D_WithColor, x, y, 0.5f, size, size, color);
-        C2D_TextGetDimensions(&parsed, size, size, NULL, &height);
-    }
-    return y + height;
-}
-
 // --- Scrolling ---
 
 // Returns true when the touch ends as a tap.
@@ -212,7 +178,7 @@ static void applySearch(App *app)
     qsort(app->shown, app->shownCount, sizeof *app->shown, compareOrder);
 }
 
-static void openGame(App *app)
+static void openGame(App *app, bool play)
 {
     char path[MAX_PATH];
     snprintf(path, sizeof path, PACK_DIR "/%.200s", app->packs[app->packSelected]);
@@ -224,6 +190,11 @@ static void openGame(App *app)
             error = "Not enough memory";
         }
     }
+    if (!error && play && (error = playStart(&app->game))) {
+        free(app->shown);
+        app->shown = NULL;
+        gameClose(&app->game);
+    }
     snprintf(app->message, sizeof app->message, "%s", error ? error : "");
     if (error)
         return;
@@ -234,6 +205,7 @@ static void openGame(App *app)
     app->search[0] = '\0';
     app->large = false;
     app->open = true;
+    app->playing = play;
     imagesSetPack(&app->game.pack);
     applySearch(app);
 }
@@ -270,8 +242,8 @@ static void updateList(App *app, const Input *input)
     }
     if (input->down & KEY_X)
         findPacks(app);
-    else if (choose && app->packCount > 0)
-        openGame(app);
+    else if ((choose || (input->down & KEY_Y)) && app->packCount > 0)
+        openGame(app, choose);
 }
 
 static void drawListTop(const App *app)
@@ -284,7 +256,7 @@ static void drawListTop(const App *app)
     else
         drawText("Choose a game", 20, 70, 0.6f, CLR_TEXT, 0);
     drawText(app->message, 20, 140, 0.6f, CLR_SELECTED, TOP_W - 40);
-    drawText("A: open   X: refresh   START: exit", 20, 212, 0.5f, CLR_DIM, 0);
+    drawText("A: play   Y: browse cards   X: refresh   START: exit", 20, 212, 0.5f, CLR_DIM, 0);
 }
 
 static void drawListBottom(const App *app)
@@ -427,16 +399,6 @@ static void updateCards(App *app, const Input *input)
     }
 }
 
-// Draws an image over the given area. Returns false if it is not loaded yet.
-static bool drawImage(u32 image, ImageKind kind, float x, float y, float width, float height)
-{
-    C2D_Image loaded;
-    if (!imageGet(image, kind, &loaded))
-        return false;
-    C2D_DrawImageAt(loaded, x, y, 0.5f, NULL, width / loaded.subtex->width, height / loaded.subtex->height);
-    return true;
-}
-
 static void drawCardsTop(App *app)
 {
     const PackCard *card = selectedCard(app);
@@ -447,7 +409,6 @@ static void drawCardsTop(App *app)
     }
 
     const Game *game = &app->game;
-    const Pack *pack = &game->pack;
     const char *backName;
     u32 image = sideImage(app, card, &backName);
 
@@ -467,16 +428,8 @@ static void drawCardsTop(App *app)
     if (app->large)
         return;
 
-    float textX = x + width + 12, textW = TOP_W - textX - 6;
-    float textY = drawText(packString(pack, card->name), textX, 8, 0.65f, CLR_TEXT, textW);
-    textY = drawText(packString(pack, pack->sets[card->set].name), textX, textY + 2, 0.42f, CLR_DIM, textW) + 6;
-    for (u32 i = 0; i < game->propertyCount && textY < 170; i++) {
-        const char *value = packProperty(pack, card, i);
-        if (!*value)
-            continue;
-        textY = drawText(game->properties[i], textX, textY, 0.4f, CLR_DIM, 0);
-        textY = drawText(value, textX, textY - 2, 0.5f, CLR_TEXT, textW) + 2;
-    }
+    float textX = x + width + 12;
+    drawCardDetails(game, card, textX, 170);
     if (backName)
         drawText(backName, textX, 190, 0.42f, CLR_SELECTED, 0);
     drawText("A: large  Y: turn over\nX: search  B: back", textX, 206, 0.42f, CLR_DIM, 0);
@@ -552,11 +505,14 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
     while (aptMainLoop() && !app->quit) {
         Input input;
         inputRead(&input);
-        if (input.down & KEY_START)
+        if ((input.down & KEY_START) && !(app->open && app->playing))
             break;
         if (input.down & KEY_SELECT)
             app->stats = !app->stats;
-        if (app->open)
+        if (app->open && app->playing) {
+            if (!playUpdate(&input))
+                closeGame(app);
+        } else if (app->open)
             updateCards(app, &input);
         else
             updateList(app, &input);
@@ -564,11 +520,13 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         imagesBeginFrame();
-        C2D_TextBufClear(s_text);
+        uiBeginFrame();
 
         C2D_TargetClear(top, CLR_TABLE);
         C2D_SceneBegin(top);
-        if (app->open)
+        if (app->open && app->playing)
+            playDrawTop();
+        else if (app->open)
             drawCardsTop(app);
         else
             drawListTop(app);
@@ -579,7 +537,9 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 
         C2D_TargetClear(bottom, CLR_TABLE);
         C2D_SceneBegin(bottom);
-        if (app->open)
+        if (app->open && app->playing)
+            playDrawBottom();
+        else if (app->open)
             drawCardsBottom(app);
         else
             drawListBottom(app);
@@ -601,13 +561,11 @@ int main(void)
 
     C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
     C3D_RenderTarget *bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
-    s_text = C2D_TextBufNew(4096);
-    if (top && bottom && s_text && imagesInit())
+    if (top && bottom && uiInit() && imagesInit())
         run(&s_app, top, bottom);
     imagesExit();
 
-    if (s_text)
-        C2D_TextBufDelete(s_text);
+    uiExit();
     C2D_Fini();
     C3D_Fini();
     gfxExit();

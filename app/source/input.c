@@ -27,33 +27,62 @@ bool selfTestFrame(void)
 #include <stdlib.h>
 #include <string.h>
 
-// Keys last one frame and drags ten. Each step then waits for images to load before the
-// screenshot. The script expects the three built-in games, listed alphabetically.
+// Keys last one frame and drags twenty; keys of a touch are held throughout it. Each step then
+// waits for images to load before the screenshot. The script expects the three built-in games,
+// listed alphabetically.
 typedef struct {
     const char *name; // of the screenshot
     u32 keys;
-    s16 x, y, dragY; // touch, if x > 0
+    s16 x, y, dragX, dragY; // touch, if x > 0
     s16 circleY;
+    bool hold; // take the screenshot before the touch ends
 } Step;
 
 static const Step s_script[] = {
-    {"list", 0, 0, 0, 0, 0},
-    {"dominoes", KEY_A, 0, 0, 0, 0},
-    {"dominoes-right", KEY_RIGHT, 0, 0, 0, 0},
-    {"", KEY_B, 0, 0, 0, 0},
-    {"", KEY_DOWN, 0, 0, 0, 0},
-    {"mahjong", KEY_A, 0, 0, 0, 0},
-    {"", KEY_B, 0, 0, 0, 0},
-    {"standard-tapped", 0, 100, 130, 0, 0}, // third row of the list
-    {"standard-card-tapped", 0, 200, 80, 0, 0},
-    {"standard-scrolled", 0, 200, 200, -150, 0},
-    {"standard-back", KEY_Y, 0, 0, 0, 0},
-    {"standard-dark-back", KEY_Y, 0, 0, 0, 0},
-    {"", KEY_Y, 0, 0, 0, 0},
-    {"standard-large", KEY_A, 0, 0, 0, 0},
-    {"standard-large-panned", 0, 0, 0, 0, -150},
-    {"standard-end", KEY_R, 0, 0, 0, 0},
-    {"standard-stats", KEY_SELECT, 0, 0, 0, 0},
+    {.name = "list"},
+    {.name = "dominoes", .keys = KEY_Y},
+    {.name = "dominoes-right", .keys = KEY_RIGHT},
+    {.name = "", .keys = KEY_B},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "mahjong", .keys = KEY_Y},
+    {.name = "", .keys = KEY_B},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "", .keys = KEY_Y},
+    {.name = "standard-card-tapped", .x = 200, .y = 80},
+    {.name = "standard-scrolled", .x = 200, .y = 200, .dragY = -150},
+    {.name = "standard-back", .keys = KEY_Y},
+    {.name = "standard-dark-back", .keys = KEY_Y},
+    {.name = "", .keys = KEY_Y},
+    {.name = "standard-large", .keys = KEY_A},
+    {.name = "standard-large-panned", .circleY = -150},
+    {.name = "standard-end", .keys = KEY_R},
+    {.name = "", .keys = KEY_B},
+    {.name = "", .keys = KEY_B},
+
+    {.name = "table-dealt", .x = 100, .y = 130}, // third row of the list
+    {.name = "table-drew", .keys = KEY_A},
+    {.name = "table-dragging", .x = 30, .y = 40, .dragX = 100, .dragY = 30, .hold = true},
+    {.name = "table-dragged"}, // the touch ends
+    {.name = "table-flipped", .keys = KEY_Y},
+    {.name = "table-hand-to-table", .x = 160, .y = 205, .dragX = -25, .dragY = -118},
+    {.name = "table-rotated", .keys = KEY_X},
+    {.name = "table-to-hand", .x = 130, .y = 65, .dragX = 100, .dragY = 140},
+    {.name = "table-stack-moved", .keys = KEY_L, .x = 30, .y = 40, .dragX = 200, .dragY = 60},
+    {.name = "table-turned-over", .keys = KEY_L | KEY_Y},
+    {.name = "table-shuffled", .keys = KEY_R},
+    {.name = "table-selected-hand", .keys = KEY_DOWN},
+    {.name = "table-played", .keys = KEY_A},
+    {.name = "table-panned", .circleY = -150},
+    {.name = "table-menu", .keys = KEY_B},
+    {.name = "table-dealt-again", .x = 160, .y = 120},
+    {.name = "", .keys = KEY_START},
+    {.name = "table-left", .x = 160, .y = 170},
+    {.name = "table-mahjong", .x = 100, .y = 80},
+    {.name = "", .keys = KEY_START},
+    {.name = "", .x = 160, .y = 170},
+    {.name = "table-dominoes", .x = 100, .y = 40},
+    {.name = "table-dominoes-played", .x = 160, .y = 205, .dragY = -120},
+    {.name = "table-dominoes-stats", .keys = KEY_SELECT},
 };
 
 static unsigned s_step;
@@ -68,11 +97,12 @@ void inputRead(Input *input)
     const Step *step = &s_script[s_step];
     if (s_stepFrame == 0)
         input->down = input->repeat = input->held = step->keys;
-    if (step->x > 0 && s_stepFrame < 10) {
-        input->held = KEY_TOUCH;
+    if (step->x > 0 && (s_stepFrame < 20 || step->hold)) {
+        int moved = s_stepFrame < 19 ? s_stepFrame : 19;
+        input->held = KEY_TOUCH | step->keys;
         input->down = s_stepFrame == 0 ? KEY_TOUCH : 0;
-        input->touch.px = step->x;
-        input->touch.py = step->y + step->dragY * s_stepFrame / 9;
+        input->touch.px = step->x + step->dragX * moved / 19;
+        input->touch.py = step->y + step->dragY * moved / 19;
     }
     if (s_stepFrame < 40)
         input->circle.dy = step->circleY;

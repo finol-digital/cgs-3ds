@@ -80,6 +80,15 @@ static bool validRecords(const Pack *pack)
     for (uint32_t i = 0; i < pack->rowCount * pack->propertyCount; i++)
         if (!validString(pack, pack->properties[i]))
             return false;
+    for (uint32_t i = 0; i < pack->deckCount; i++) {
+        const PackDeck *deck = &pack->decks[i];
+        if (!validString(pack, deck->name) || deck->first > pack->deckCardCount ||
+            deck->count > pack->deckCardCount - deck->first)
+            return false;
+    }
+    for (uint32_t i = 0; i < pack->deckCardCount; i++)
+        if (pack->deckCards[i].card >= pack->cardCount)
+            return false;
     for (uint32_t i = 0; i < pack->imageCount; i++) {
         const PackImage *image = &pack->images[i];
         if (!inside(&pack->thumbs, image->thumbOffset, image->thumbLength) ||
@@ -105,8 +114,9 @@ static const char *load(Pack *pack)
     if (!readAt(pack->file, sizeof header, table, header.sectionCount * sizeof *table))
         return "The pack could not be read";
 
-    enum { META, STRS, SETS, BACK, CARD, PROP, IMGS, THMB, ZOOM, COUNT };
-    static const char tags[COUNT][5] = {"META", "STRS", "SETS", "BACK", "CARD", "PROP", "IMGS", "THMB", "ZOOM"};
+    enum { META, STRS, SETS, BACK, CARD, PROP, DECK, DCRD, IMGS, THMB, ZOOM, COUNT };
+    static const char tags[COUNT][5] = {"META", "STRS", "SETS", "BACK", "CARD", "PROP",
+                                         "DECK", "DCRD", "IMGS", "THMB", "ZOOM"};
     PackSection sections[COUNT];
     for (int t = 0; t < COUNT; t++) {
         bool found = false;
@@ -129,6 +139,8 @@ static const char *load(Pack *pack)
     pack->backCount = sections[BACK].count;
     pack->cardCount = sections[CARD].count;
     pack->rowCount = sections[PROP].count;
+    pack->deckCount = sections[DECK].count;
+    pack->deckCardCount = sections[DCRD].count;
     pack->imageCount = sections[IMGS].count;
     uint32_t rowSize = pack->rowCount ? sections[PROP].length / pack->rowCount : 0;
     if (rowSize % 4 != 0 || (uint64_t)rowSize * pack->rowCount != sections[PROP].length)
@@ -143,6 +155,8 @@ static const char *load(Pack *pack)
         (error = loadSection(pack, &sections[BACK], sizeof(PackBack), &budget, (const void **)&pack->backs)) ||
         (error = loadSection(pack, &sections[CARD], sizeof(PackCard), &budget, (const void **)&pack->cards)) ||
         (error = loadSection(pack, &sections[PROP], 0, &budget, (const void **)&pack->properties)) ||
+        (error = loadSection(pack, &sections[DECK], sizeof(PackDeck), &budget, (const void **)&pack->decks)) ||
+        (error = loadSection(pack, &sections[DCRD], sizeof(PackDeckCard), &budget, (const void **)&pack->deckCards)) ||
         (error = loadSection(pack, &sections[IMGS], sizeof(PackImage), &budget, (const void **)&pack->images)))
         return error;
     return validRecords(pack) ? NULL : "The pack is damaged (records)";
@@ -170,6 +184,8 @@ void packClose(Pack *pack)
     free((void *)pack->backs);
     free((void *)pack->cards);
     free((void *)pack->properties);
+    free((void *)pack->decks);
+    free((void *)pack->deckCards);
     free((void *)pack->images);
     memset(pack, 0, sizeof *pack);
 }
