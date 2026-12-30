@@ -93,7 +93,7 @@ console was on, so always power the console off before removing or inserting it.
 
 The HOME Menu banner is prebuilt. To change it, edit `app/meta/banner.png` and regenerate it with
 [bannertool](https://github.com/carstene1ns/3ds-bannertool):
-`bannertool makebanner -i banner.png -a silence.wav -o banner.bnr`.
+`bannertool makebanner -i app/meta/banner.png -a app/meta/silence.wav -o app/meta/banner.bnr`.
 
 These builds use a pre-signed permission set (`app:4`) that cannot be extended. It limits the app
 to 64 MB of memory.
