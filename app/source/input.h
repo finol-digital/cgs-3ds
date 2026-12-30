@@ -12,6 +12,10 @@ typedef struct {
 
 void inputRead(Input *input);
 
+// Asks for text with the console's keyboard, or for a whole number. Starts with what text holds, and
+// returns whether it was changed. Self-tests type the text of the current step.
+bool inputText(const char *hint, char *text, size_t size, bool number);
+
 // Call after each frame. Does something only in self-test builds (make SELFTEST=1), where input
 // comes from a script and screenshots are saved to the SD card. Returns false when it is over.
 bool selfTestFrame(void);

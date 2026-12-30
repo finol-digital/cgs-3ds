@@ -91,6 +91,20 @@ public sealed class ConverterTests : IDisposable
     }
 
     [Fact]
+    public void FiltersGetRawValuesAndEnumFlags()
+    {
+        var pack = Convert();
+        string[] Of(string id) => pack.RawProperties(pack.Cards.Single(card => card.Id == id));
+        Assert.Equal(["0x3", "5", "a | b"], Of("z"));
+        Assert.Equal(["0x2", "", ""], Of("p.ALT"));
+        Assert.Equal([("0x1", "Fire", 1), ("0x2", "Water", 2)], pack.Meta["cardProperties"]![0]!["values"]!
+            .Select(value => ((string?)value["key"], (string?)value["display"], (int)value["flag"]!)));
+        Assert.Null(pack.Meta["cardProperties"]![1]!["values"]);
+        Assert.Equal("-", (string?)pack.Meta["cardProperties"]![1]!["displayEmpty"]);
+        Assert.True((bool)pack.Meta["cardNameIsUnique"]!);
+    }
+
+    [Fact]
     public void SetsMissingFromAllSetsAreAdded() =>
         Assert.Equal([("S1", "First Set"), ("S2", "S2")], Convert().Sets);
 

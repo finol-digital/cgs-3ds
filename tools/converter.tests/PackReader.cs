@@ -41,6 +41,9 @@ public sealed class PackReader
     public string[] Properties(CardRecord card) =>
         Records("PROP", Meta["cardProperties"]!.Count())[(int)card.Row].Select(Str).ToArray();
 
+    public string[] RawProperties(CardRecord card) =>
+        Records("PRAW", Meta["cardProperties"]!.Count())[(int)card.Row].Select(Str).ToArray();
+
     public Dictionary<string, List<(CardRecord Card, uint Count)>> Decks
     {
         get

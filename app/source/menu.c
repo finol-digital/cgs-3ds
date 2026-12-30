@@ -244,11 +244,6 @@ MenuChoice menuUpdate(const Input *input)
 
 // --- Drawing ---
 
-static void drawBackground(float width)
-{
-    C2D_DrawRectangle(0, 0, 0.5f, width, SCREEN_H, CLR_WOOD, CLR_WOOD, CLR_WOOD_LIGHT, CLR_WOOD_LIGHT);
-}
-
 // As large as fits on the screen.
 static bool drawBanner(u32 image)
 {
@@ -267,7 +262,7 @@ static bool drawBanner(u32 image)
 
 void menuDrawTop(void)
 {
-    drawBackground(TOP_W);
+    drawBackground(TOP_W, 0, SCREEN_H);
     if (s_count == 0) {
         drawText("Card Game Simulator", 20, 20, 0.9f, CLR_GOLD, 0);
         drawText("No games found. Send a game pack with CGS Receiver, or copy it to the cgs-3ds "
@@ -306,17 +301,9 @@ static void drawCard(int game, float position)
         drawText(cover->name, x + 6, y + 8, 0.45f, CLR_GOLD, width - 12);
 }
 
-static void drawButton(const char *text, float x, float width)
-{
-    C2D_DrawRectSolid(x, BUTTON_Y, 0.5f, width, BUTTON_H, CLR_GOLD_DARK);
-    C2D_DrawRectangle(x + 1, BUTTON_Y + 1, 0.5f, width - 2, BUTTON_H - 2, CLR_MAROON, CLR_MAROON,
-                      CLR_MAROON_DARK, CLR_MAROON_DARK);
-    drawTextCentered(text, x + width / 2, BUTTON_Y + BUTTON_H / 2, 0.5f, CLR_TEXT);
-}
-
 void menuDrawBottom(void)
 {
-    drawBackground(BOTTOM_W);
+    drawBackground(BOTTOM_W, 0, SCREEN_H);
     if (s_count == 0)
         return;
 
@@ -332,8 +319,8 @@ void menuDrawBottom(void)
         drawTextCentered("R", BOTTOM_W - 10, 10, 0.45f, CLR_GOLD_DARK);
     }
 
-    drawButton("Y: Cards Explorer", 2, BOTTOM_W / 2 - 3);
-    drawButton("A: Single-player", BOTTOM_W / 2 + 1, BOTTOM_W / 2 - 3);
+    drawButton("Y: Cards Explorer", 2, BUTTON_Y, BOTTOM_W / 2 - 3, BUTTON_H, false);
+    drawButton("A: Single-player", BOTTOM_W / 2 + 1, BUTTON_Y, BOTTOM_W / 2 - 3, BUTTON_H, false);
     C2D_DrawRectangle(0, FOOTER_Y, 0.5f, BOTTOM_W, SCREEN_H - FOOTER_Y, CLR_GOLD, CLR_GOLD, CLR_GOLD_DARK,
                       CLR_GOLD_DARK);
     drawTextCentered(s_games[s_selected].cover.name, BOTTOM_W / 2, (FOOTER_Y + SCREEN_H) / 2, 0.55f, CLR_MAROON);

@@ -2,6 +2,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using FinolDigital.Cgs.Json;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Serialization;
@@ -44,6 +45,7 @@ public static class PackWriter
 
         var cards = new Section("CARD");
         var properties = new Section("PROP");
+        var rawProperties = new Section("PRAW");
         var propertyRows = new Dictionary<int, uint>();
         var cardIndexes = new Dictionary<GameCard, uint>(ReferenceEqualityComparer.Instance);
         var setIndexes = game.Sets.Select((set, index) => (set.Code, index)).ToDictionary(x => x.Code, x => (uint)x.index);
@@ -58,6 +60,9 @@ public static class PackWriter
                 propertyRows[card.Row] = row = (uint)propertyRows.Count;
                 properties.Record(definition.CardProperties
                     .Select(property => strings.Add(card.Card.GetPropertyValueString(property.Name))).ToArray());
+                var values = card.Card.CloneProperties();
+                rawProperties.Record(definition.CardProperties
+                    .Select(property => strings.Add(values[property.Name].Value)).ToArray());
             }
 
             cardIndexes[card] = (uint)cards.Count;
@@ -81,7 +86,7 @@ public static class PackWriter
         var text = new Section("STRS");
         text.Bytes(strings.ToArray());
 
-        return Assemble([meta, text, sets, backs, cards, properties, decks, deckCards, index, thumbnails, zooms]);
+        return Assemble([meta, text, sets, backs, cards, properties, rawProperties, decks, deckCards, index, thumbnails, zooms]);
     }
 
     private static string Metadata(Game game, uint cardBack, uint banner, uint playMat)
@@ -100,8 +105,12 @@ public static class PackWriter
             {
                 property.Name,
                 Display = property.Display.Length > 0 ? property.Display : property.Name,
-                property.Type
+                property.Type,
+                DisplayEmpty = property.DisplayEmpty.Length > 0 ? property.DisplayEmpty : null,
+                DisplayEmptyFirst = property.DisplayEmptyFirst ? true : (bool?)null,
+                Values = EnumValues(g, property.Name)
             }),
+            g.CardNameIsUnique,
             g.CardRotationDefault,
             g.DeckSharePreference,
             g.DeckPlayCards,
@@ -124,6 +133,15 @@ public static class PackWriter
             NullValueHandling = NullValueHandling.Ignore
         });
     }
+
+    /// <summary>What an enum property can be, with the bit that filters use for each. Null for others.</summary>
+    private static object? EnumValues(CardGame game, string property) =>
+        game.Enums.FirstOrDefault(definition => definition.Property == property) is not { } definition
+            ? null
+            : definition.Values.Select(value => new
+            {
+                value.Key, Display = value.Value, Flag = definition.Lookups.GetValueOrDefault(value.Key)
+            });
 
     private static byte[] Assemble(Section[] sections)
     {

@@ -11,9 +11,6 @@
 #define TOP_W 400
 #define BOTTOM_W 320
 #define SCREEN_H 240
-#define BAR_H 20
-#define THUMB_W 64
-#define THUMB_H 128
 
 #define COLOR(r, g, b) C2D_Color32(r, g, b, 0xFF)
 #define CLR_TABLE COLOR(0x1B, 0x5E, 0x20)
@@ -21,9 +18,11 @@
 #define CLR_TEXT COLOR(0xFF, 0xFF, 0xFF)
 #define CLR_DIM COLOR(0xB7, 0xD8, 0xB9)
 #define CLR_SELECTED COLOR(0xFF, 0xC1, 0x07)
-// The main menu, in the colors of CGS
-#define CLR_WOOD COLOR(0x24, 0x12, 0x0A)
-#define CLR_WOOD_LIGHT COLOR(0x40, 0x22, 0x13)
+// The main menu and the Cards Explorer, in the colors of CGS
+#define CLR_PANEL COLOR(0x0C, 0x06, 0x04)
+#define CLR_FIELD COLOR(0xF5, 0xF5, 0xF5)
+#define CLR_FIELD_TEXT COLOR(0x22, 0x22, 0x22)
+#define CLR_PLACEHOLDER COLOR(0x8A, 0x8A, 0x8A)
 #define CLR_GOLD COLOR(0xF3, 0xE0, 0x91)
 #define CLR_GOLD_DARK COLOR(0xA8, 0x86, 0x4A)
 #define CLR_MAROON COLOR(0x66, 0x06, 0x14)
@@ -34,10 +33,21 @@ bool uiInit(void);
 void uiExit(void);
 void uiBeginFrame(void);
 
+// The wooden table of CGS. Draws the part of it from top to top + height.
+void drawBackground(float width, float top, float height);
+
+// A button with a gold frame, brighter if it is focused. The text may be empty.
+void drawButton(const char *text, float x, float y, float width, float height, bool focused);
+
+float textWidth(const char *text, float size);
+
 // Wraps lines if wrap > 0. Returns the y position below the text.
 float drawText(const char *text, float x, float y, float size, u32 color, float wrap);
 
 void drawTextCentered(const char *text, float centerX, float centerY, float size, u32 color);
+
+// On one line, cut off with dots if it is too long.
+void drawTextFit(const char *text, float x, float centerY, float size, u32 color, float maxWidth);
 
 void drawTextRight(const char *text, float right, float centerY, float size, u32 color);
 

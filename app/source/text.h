@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: MIT
+//
+// UTF-8 text. Standard C only.
+
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+// Copies as much as fits in size bytes without splitting a character.
+void textCopy(char *out, size_t size, const char *text, size_t length);
+
+// Reads one character and moves on to the next. Returns 0 at the end.
+uint32_t textNext(const char **text);
+
+// Whether text contains part, ignoring case.
+bool textContains(const char *text, const char *part);
+
+// A whole number with an optional sign, and nothing else but spaces around it. Returns false if it
+// is not one or does not fit.
+bool textInteger(const char *text, size_t length, int32_t *value);

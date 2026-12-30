@@ -31,6 +31,7 @@ length in bytes, and record count. Sections start on 16-byte boundaries. Ignore 
 | `BACK` | string id, image | Extra card backs. The default back is in `META` |
 | `CARD` | string id, string name, set, back, image, property row, source position | Sorted by name (ignoring case), then set, then id |
 | `PROP` | one string per `cardProperties` entry | The text to show, with enums already resolved. Several values are joined with ` \| ` |
+| `PRAW` | one string per `cardProperties` entry | The values as in the game's data, for filters. Several values are joined with ` \| `. Same records as `PROP`. Older packs lack this section |
 | `DECK` | string name, first `DCRD` record, number of `DCRD` records | |
 | `DCRD` | card, count | |
 | `IMGS` | thumbnail offset, thumbnail length, zoom offset, zoom length | Offsets are within `THMB` and `ZOOM` |
@@ -57,5 +58,7 @@ takes at most 32 KB or 512 KB of texture memory.
 such as `name`, `cardSize`, `cardProperties` and `gamePlayZones`. It differs in these:
 
 - `id`: the CGS game id, `<name>@<host>`
+- `cardProperties`: `display` is always set. Enums have `values`, a list of `key`, `display` and
+  `flag`, the bit CGS uses for it in searches such as `suit=4`
 - `gameStartDecks`: names of `DECK` entries
 - `images`: image indexes for `cardBack`, `banner` and `playMat`, each left out if missing

@@ -53,7 +53,8 @@ typedef struct {
     const PackSet *sets;
     const PackBack *backs;
     const PackCard *cards;
-    const uint32_t *properties; // propertyCount strings per row
+    const uint32_t *properties;    // propertyCount strings per row, the text to show
+    const uint32_t *rawProperties; // the same, as in the game's data; NULL in older packs
     const PackDeck *decks;
     const PackDeckCard *deckCards;
     const PackImage *images;
@@ -78,6 +79,13 @@ static inline const char *packString(const Pack *pack, uint32_t offset)
 static inline const char *packProperty(const Pack *pack, const PackCard *card, uint32_t property)
 {
     return packString(pack, pack->properties[card->row * pack->propertyCount + property]);
+}
+
+// The property as in the game's data, which filters use. Older packs only have the text to show.
+static inline const char *packRawProperty(const Pack *pack, const PackCard *card, uint32_t property)
+{
+    const uint32_t *values = pack->rawProperties ? pack->rawProperties : pack->properties;
+    return packString(pack, values[card->row * pack->propertyCount + property]);
 }
 
 // Reads an image's .t3x file. Returns its length, or 0 on error or if it exceeds the capacity.

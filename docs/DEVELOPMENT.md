@@ -117,6 +117,9 @@ console was on, so always power the console off before removing or inserting it.
 
 ### Banner and limits
 
+Images in `app/gfx` become textures in the program. `background.png` is the background of CGS
+(`Table.png` in the Card-Game-Simulator repo), made smaller.
+
 The HOME Menu icon is `app/meta/icon.png` (48×48). The banner is prebuilt: to change it, edit
 `app/meta/banner.png` (256×128) and regenerate it with
 [bannertool](https://github.com/carstene1ns/3ds-bannertool):
@@ -184,10 +187,28 @@ The game is saved when you leave, and whenever you pause for a moment, to `cgs-3
 card. Picking the game again continues it. A saved game only fits the exact pack it was played with:
 after converting a game again with changes, a new game is dealt.
 
+## Cards Explorer
+
+It shows the cards of a game like the Cards Explorer of CGS. The bottom screen has the cards found, and
+the top screen the selected card with all its properties.
+
+- Tap a card to select it, and again (or **A**) to zoom. **Y** turns it over.
+- Drag to scroll. The arrows at the bottom, **L** and **R** turn pages. The **Circle Pad** scrolls the
+  top screen: the card's text, or the zoomed card.
+- **B** or the arrow at the top left goes back to the main menu.
+- **X** or the search bar searches. Queries are those of CGS: words in the name, `id:`, `set:`,
+  `property:text`, `property>=1`, `property<=5`, `is:property`, `not:property`, and `property=flags` for
+  enums. Use quotes around spaces, as in `"Card Type:Dragon"`.
+- **START** or the funnel opens the filters, which write such a query for you. Here you can also show
+  reprints: more cards with the same name, and the same card with another back.
+
+Packs converted before 2026-12-30 have no enum values to choose from. Convert the game again to get them.
+
 ## Testing the app
 
 - `app/tests/pack_test.c` tests the pack reader on the PC, including with damaged packs, and
-  `app/tests/table_test.c` the rules of the card table and saved games. The files say how to run them.
+  `app/tests/table_test.c` the rules of the card table and saved games, and `app/tests/search_test.c`
+  searching. The files say how to run them.
 - `make -C app clean && make -C app SELFTEST=1` builds a version that plays a fixed script with the
   three built-in games, saves screenshots to `cgs-3ds/shot-*.ppm` on the SD card, then exits. Delete
   `cgs-3ds/selftest`, its saved games, before each run. Run

@@ -24,7 +24,7 @@ static unsigned readAll(Pack *pack, unsigned char *image)
         if (card->back != PACK_NONE)
             sum += strlen(packString(pack, pack->backs[card->back].id));
         for (uint32_t p = 0; p < pack->propertyCount; p++)
-            sum += strlen(packProperty(pack, card, p));
+            sum += strlen(packProperty(pack, card, p)) + strlen(packRawProperty(pack, card, p));
     }
     for (uint32_t i = 0; i < pack->deckCount; i++) {
         const PackDeck *deck = &pack->decks[i];

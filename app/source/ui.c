@@ -2,23 +2,35 @@
 
 #include "ui.h"
 
+#include "text.h"
+
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define TAP_DISTANCE 6
 
+#define WRAP_TEXT 2048
+
+extern const u8 background_t3x[];
+extern const u32 background_t3x_size;
+
 static C2D_TextBuf s_text;
+static C2D_SpriteSheet s_background;
 
 bool uiInit(void)
 {
-    s_text = C2D_TextBufNew(4096);
-    return s_text != NULL;
+    s_text = C2D_TextBufNew(8192);
+    s_background = C2D_SpriteSheetLoadFromMem(background_t3x, background_t3x_size);
+    return s_text && s_background;
 }
 
 void uiExit(void)
 {
     if (s_text)
         C2D_TextBufDelete(s_text);
+    if (s_background)
+        C2D_SpriteSheetFree(s_background);
 }
 
 void uiBeginFrame(void)
@@ -26,23 +38,126 @@ void uiBeginFrame(void)
     C2D_TextBufClear(s_text);
 }
 
+void drawBackground(float width, float top, float height)
+{
+    C2D_Image image = C2D_SpriteSheetGetImage(s_background, 0);
+    const Tex3DS_SubTexture *all = image.subtex;
+    float u = (all->right - all->left) / all->width, v = (all->bottom - all->top) / all->height;
+    float x = (all->width - width) / 2; // the middle
+    Tex3DS_SubTexture part = {
+        .width = width,
+        .height = height,
+        .left = all->left + u * x,
+        .right = all->left + u * (x + width),
+        .top = all->top + v * top,
+        .bottom = all->top + v * (top + height),
+    };
+    image.subtex = &part;
+    C2D_DrawImageAt(image, 0, top, 0.5f, NULL, 1, 1);
+}
+
+void drawButton(const char *text, float x, float y, float width, float height, bool focused)
+{
+    C2D_DrawRectSolid(x, y, 0.5f, width, height, focused ? CLR_SELECTED : CLR_GOLD_DARK);
+    float edge = focused ? 2 : 1;
+    C2D_DrawRectangle(x + edge, y + edge, 0.5f, width - 2 * edge, height - 2 * edge, CLR_MAROON, CLR_MAROON,
+                      CLR_MAROON_DARK, CLR_MAROON_DARK);
+    if (*text)
+        drawTextCentered(text, x + width / 2, y + height / 2, 0.5f, CLR_TEXT);
+}
+
+// The width of a character at size 1.
+static float characterWidth(u32 character)
+{
+    const charWidthInfo_s *info = C2D_FontGetCharWidthInfo(NULL, C2D_FontGlyphIndexFromCodePoint(NULL, character));
+    return info->charWidth * 30.0f / C2D_FontGetInfo(NULL)->tglp->cellHeight; // as citro2d scales it
+}
+
+float textWidth(const char *text, float size)
+{
+    float width = 0;
+    for (u32 character; (character = textNext(&text));)
+        width += characterWidth(character) * size;
+    return width;
+}
+
+// Breaks lines at spaces, or inside words that are too long for a line.
+static const char *wrapText(const char *text, float size, float maxWidth)
+{
+    static char out[WRAP_TEXT];
+    size_t length = 0, lineStart = 0, lastSpace = 0; // lastSpace is 0 if the line has none
+    float width = 0, wordWidth = 0;                  // of the line, and of what follows its last space
+    while (*text) {
+        const char *start = text;
+        u32 character = textNext(&text);
+        size_t bytes = text - start;
+        if (length + bytes + 2 > sizeof out)
+            break;
+        float advance = character == '\n' ? 0 : characterWidth(character) * size;
+        if (width + advance > maxWidth && length > lineStart && character != ' ') {
+            if (lastSpace) {
+                out[lastSpace] = '\n';
+                lineStart = lastSpace + 1;
+                width = wordWidth;
+            } else {
+                out[length++] = '\n';
+                lineStart = length;
+                width = 0;
+            }
+            lastSpace = 0;
+        }
+        if (character == ' ' && length > lineStart) {
+            lastSpace = length;
+            wordWidth = 0;
+        } else {
+            wordWidth += advance;
+        }
+        width += advance;
+        memcpy(out + length, start, bytes);
+        length += bytes;
+        if (character == '\n') {
+            lineStart = length;
+            lastSpace = 0;
+            width = wordWidth = 0;
+        }
+    }
+    out[length] = '\0';
+    return out;
+}
+
 float drawText(const char *text, float x, float y, float size, u32 color, float wrap)
 {
     C2D_Text parsed;
-    C2D_TextParse(&parsed, s_text, text);
+    C2D_TextParse(&parsed, s_text, wrap > 0 ? wrapText(text, size, wrap) : text);
     C2D_TextOptimize(&parsed);
     float height;
-    if (wrap > 0) {
-        C2D_DrawText(&parsed, C2D_WithColor | C2D_WordWrap, x, y, 0.5f, size, size, color, wrap);
-        // Lines after wrapping are not reported, so estimate them from the unwrapped width.
-        float width;
-        C2D_TextGetDimensions(&parsed, size, size, &width, &height);
-        height *= ceilf(width * 1.1f / wrap);
-    } else {
-        C2D_DrawText(&parsed, C2D_WithColor, x, y, 0.5f, size, size, color);
-        C2D_TextGetDimensions(&parsed, size, size, NULL, &height);
-    }
+    C2D_DrawText(&parsed, C2D_WithColor, x, y, 0.5f, size, size, color);
+    C2D_TextGetDimensions(&parsed, size, size, NULL, &height);
     return y + height;
+}
+
+void drawTextFit(const char *text, float x, float centerY, float size, u32 color, float maxWidth)
+{
+    char cut[256];
+    if (textWidth(text, size) > maxWidth || strlen(text) >= sizeof cut) {
+        const char *end = text;
+        float width = textWidth("...", size);
+        while (*end && end - text < (int)sizeof cut - 8) {
+            const char *next = end;
+            width += characterWidth(textNext(&next)) * size;
+            if (width > maxWidth)
+                break;
+            end = next;
+        }
+        snprintf(cut, sizeof cut, "%.*s...", (int)(end - text), text);
+        text = cut;
+    }
+    C2D_Text parsed;
+    float height;
+    C2D_TextParse(&parsed, s_text, text);
+    C2D_TextOptimize(&parsed);
+    C2D_TextGetDimensions(&parsed, size, size, NULL, &height);
+    C2D_DrawText(&parsed, C2D_WithColor, x, roundf(centerY - height / 2), 0.5f, size, size, color);
 }
 
 void drawTextCentered(const char *text, float centerX, float centerY, float size, u32 color)
@@ -92,7 +207,7 @@ void drawCardDetails(const Game *game, const PackCard *card, float x, float bott
         const char *value = packProperty(pack, card, i);
         if (!*value)
             continue;
-        y = drawText(game->properties[i], x, y, 0.4f, CLR_DIM, 0);
+        y = drawText(game->properties[i].display, x, y, 0.4f, CLR_DIM, 0);
         y = drawText(value, x, y - 2, 0.5f, CLR_TEXT, width) + 2;
     }
 }

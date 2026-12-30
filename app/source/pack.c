@@ -89,7 +89,8 @@ static bool validRecords(const Pack *pack)
             return false;
     }
     for (uint32_t i = 0; i < pack->rowCount * pack->propertyCount; i++)
-        if (!validString(pack, pack->properties[i]))
+        if (!validString(pack, pack->properties[i]) ||
+            (pack->rawProperties && !validString(pack, pack->rawProperties[i])))
             return false;
     for (uint32_t i = 0; i < pack->deckCount; i++) {
         const PackDeck *deck = &pack->decks[i];
@@ -119,10 +120,11 @@ static const char *load(Pack *pack, bool coverOnly)
     if (!readAt(pack->file, sizeof header, table, header.sectionCount * sizeof *table))
         return "The pack could not be read";
 
-    enum { META, STRS, SETS, BACK, CARD, PROP, DECK, DCRD, IMGS, THMB, ZOOM, COUNT };
+    enum { META, STRS, SETS, BACK, CARD, PROP, DECK, DCRD, IMGS, THMB, ZOOM, PRAW, COUNT };
     static const char tags[COUNT][5] = {"META", "STRS", "SETS", "BACK", "CARD", "PROP",
-                                         "DECK", "DCRD", "IMGS", "THMB", "ZOOM"};
+                                         "DECK", "DCRD", "IMGS", "THMB", "ZOOM", "PRAW"};
     PackSection sections[COUNT];
+    bool hasRaw = false; // PRAW came later, so it is optional
     for (int t = 0; t < COUNT; t++) {
         bool found = false;
         for (int i = 0; i < header.sectionCount && !found; i++) {
@@ -130,6 +132,11 @@ static const char *load(Pack *pack, bool coverOnly)
                 continue;
             sections[t] = table[i].section;
             found = true;
+        }
+        if (t == PRAW) {
+            hasRaw = found;
+            if (!found)
+                continue;
         }
         if (!found || sections[t].offset > header.fileSize ||
             sections[t].length > header.fileSize - sections[t].offset)
@@ -161,12 +168,16 @@ static const char *load(Pack *pack, bool coverOnly)
     if (rowSize % 4 != 0 || (uint64_t)rowSize * pack->rowCount != sections[PROP].length)
         return "The pack is damaged (properties)";
     pack->propertyCount = rowSize / 4;
+    if (hasRaw && (sections[PRAW].count != pack->rowCount || sections[PRAW].length != sections[PROP].length))
+        return "The pack is damaged (properties)";
 
     if ((error = loadSection(pack, &sections[STRS], 0, &budget, (const void **)&pack->strings)) ||
         (error = loadSection(pack, &sections[SETS], sizeof(PackSet), &budget, (const void **)&pack->sets)) ||
         (error = loadSection(pack, &sections[BACK], sizeof(PackBack), &budget, (const void **)&pack->backs)) ||
         (error = loadSection(pack, &sections[CARD], sizeof(PackCard), &budget, (const void **)&pack->cards)) ||
         (error = loadSection(pack, &sections[PROP], 0, &budget, (const void **)&pack->properties)) ||
+        (hasRaw &&
+         (error = loadSection(pack, &sections[PRAW], 0, &budget, (const void **)&pack->rawProperties))) ||
         (error = loadSection(pack, &sections[DECK], sizeof(PackDeck), &budget, (const void **)&pack->decks)) ||
         (error = loadSection(pack, &sections[DCRD], sizeof(PackDeckCard), &budget, (const void **)&pack->deckCards)))
         return error;
@@ -205,6 +216,7 @@ void packClose(Pack *pack)
     free((void *)pack->backs);
     free((void *)pack->cards);
     free((void *)pack->properties);
+    free((void *)pack->rawProperties);
     free((void *)pack->decks);
     free((void *)pack->deckCards);
     free((void *)pack->images);

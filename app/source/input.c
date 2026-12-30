@@ -2,6 +2,10 @@
 
 #include "input.h"
 
+#include "text.h"
+
+#include <string.h>
+
 #ifndef SELFTEST
 
 void inputRead(Input *input)
@@ -12,6 +16,22 @@ void inputRead(Input *input)
     input->repeat = hidKeysDownRepeat();
     hidTouchRead(&input->touch);
     hidCircleRead(&input->circle);
+}
+
+bool inputText(const char *hint, char *text, size_t size, bool number)
+{
+    static char typed[2048]; // up to three bytes per character
+    SwkbdState keyboard;
+    size_t length = size - 1 < sizeof typed / 3 - 1 ? size - 1 : sizeof typed / 3 - 1;
+    swkbdInit(&keyboard, number ? SWKBD_TYPE_NUMPAD : SWKBD_TYPE_NORMAL, 2, length);
+    if (number)
+        swkbdSetNumpadKeys(&keyboard, L'-', 0);
+    swkbdSetHintText(&keyboard, hint);
+    swkbdSetInitialText(&keyboard, text);
+    if (swkbdInputText(&keyboard, typed, sizeof typed) != SWKBD_BUTTON_CONFIRM)
+        return false;
+    textCopy(text, size, typed, strlen(typed));
+    return true;
 }
 
 bool selfTestFrame(void)
@@ -25,7 +45,6 @@ bool selfTestFrame(void)
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 // Keys last one frame and drags twenty; keys of a touch are held throughout it. Each step then
 // waits for images to load before the screenshot. The script expects the three built-in games,
@@ -35,6 +54,7 @@ typedef struct {
     u32 keys;
     s16 x, y, dragX, dragY; // touch, if x > 0
     s16 circleY;
+    const char *text; // typed if this step opens the keyboard
     bool hold; // take the screenshot before the touch ends
 } Step;
 
@@ -47,22 +67,58 @@ static const Step s_script[] = {
     {.name = "menu-first", .x = 30, .y = 80},
     {.name = "dominoes", .keys = KEY_Y},
     {.name = "dominoes-right", .keys = KEY_RIGHT},
+    {.name = "", .keys = KEY_START},
+    {.name = "", .keys = KEY_DDOWN},
+    {.name = "", .keys = KEY_DDOWN},
+    {.name = "", .keys = KEY_DDOWN},
+    {.name = "", .keys = KEY_DDOWN},
+    {.name = "", .keys = KEY_DDOWN},
+    {.name = "dominoes-minimum", .keys = KEY_A, .text = "8"},
+    {.name = "", .keys = KEY_DRIGHT},
+    {.name = "dominoes-maximum", .keys = KEY_A, .text = "9"},
+    {.name = "dominoes-filtered", .keys = KEY_START},
     {.name = "", .keys = KEY_B},
     {.name = "", .keys = KEY_RIGHT},
     {.name = "mahjong", .keys = KEY_Y},
     {.name = "", .keys = KEY_B},
     {.name = "", .keys = KEY_R},
     {.name = "", .x = 80, .y = 194}, // Cards Explorer
-    {.name = "standard-card-tapped", .x = 200, .y = 80},
-    {.name = "standard-scrolled", .x = 200, .y = 200, .dragY = -150},
+    {.name = "standard-card-tapped", .x = 224, .y = 80},
+    {.name = "standard-zoomed", .x = 224, .y = 80}, // the same card again
+    {.name = "", .keys = KEY_B},
+    {.name = "standard-scrolled", .x = 200, .y = 190, .dragY = -140},
     {.name = "standard-back", .keys = KEY_Y},
     {.name = "standard-dark-back", .keys = KEY_Y},
     {.name = "", .keys = KEY_Y},
     {.name = "standard-large", .keys = KEY_A},
     {.name = "standard-large-panned", .circleY = -150},
-    {.name = "standard-end", .keys = KEY_R},
     {.name = "", .keys = KEY_B},
-    {.name = "", .keys = KEY_B},
+    {.name = "standard-next-page", .x = 206, .y = 228},
+    {.name = "standard-page-wrapped", .keys = KEY_L},
+    {.name = "", .keys = KEY_L},
+    {.name = "standard-last-page", .keys = KEY_L},
+    {.name = "standard-search", .x = 160, .y = 16, .text = "ace of"},
+    {.name = "standard-search-flags", .keys = KEY_X, .text = "suit=12 rank:king"},
+    {.name = "standard-search-none", .keys = KEY_X, .text = "nothing"},
+    {.name = "", .keys = KEY_X, .text = ""},
+    {.name = "filter", .x = 300, .y = 16},
+    {.name = "filter-down", .keys = KEY_DDOWN},
+    {.name = "", .keys = KEY_DDOWN},
+    {.name = "", .keys = KEY_DDOWN},
+    {.name = "", .keys = KEY_DRIGHT},
+    {.name = "filter-choice", .keys = KEY_A},
+    {.name = "", .keys = KEY_DDOWN},
+    {.name = "", .keys = KEY_DDOWN},
+    {.name = "", .keys = KEY_DDOWN},
+    {.name = "filter-choices", .keys = KEY_A},
+    {.name = "standard-filtered", .x = 240, .y = 225},
+    {.name = "", .keys = KEY_START},
+    {.name = "filter-end", .x = 160, .y = 190, .dragY = -160},
+    {.name = "", .keys = KEY_X},
+    {.name = "filter-clear", .keys = KEY_UP}, // not for the question
+    {.name = "filter-cleared", .x = 220, .y = 140},
+    {.name = "standard-unfiltered", .keys = KEY_START},
+    {.name = "", .x = 20, .y = 16}, // the back button
 
     {.name = "table-dealt", .x = 240, .y = 194}, // Single-player
     {.name = "table-drew", .keys = KEY_A},
@@ -136,6 +192,16 @@ void inputRead(Input *input)
     }
     if (s_stepFrame < 40)
         input->circle.dy = step->circleY;
+}
+
+bool inputText(const char *hint, char *text, size_t size, bool number)
+{
+    (void)hint;
+    (void)number;
+    const char *typed = s_step < sizeof s_script / sizeof *s_script ? s_script[s_step].text : NULL;
+    if (typed)
+        textCopy(text, size, typed, strlen(typed));
+    return typed != NULL;
 }
 
 // Framebuffers are stored in columns, bottom to top, as BGR.

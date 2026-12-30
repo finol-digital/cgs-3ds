@@ -2,21 +2,15 @@
 
 #include "game.h"
 
+#include "text.h"
+
 #include <jansson.h>
+#include <stdlib.h>
 #include <string.h>
 
-// Copies as much as fits without splitting a UTF-8 character.
 static void copyText(char *out, const char *text)
 {
-    size_t length = text ? strlen(text) : 0;
-    if (length >= GAME_TEXT) {
-        length = GAME_TEXT - 1;
-        while (length > 0 && (text[length] & 0xC0) == 0x80)
-            length--;
-    }
-    if (length)
-        memcpy(out, text, length);
-    out[length] = '\0';
+    textCopy(out, GAME_TEXT, text ? text : "", text ? strlen(text) : 0);
 }
 
 static float positive(const json_t *value, float fallback)
@@ -96,6 +90,53 @@ static void findStartDecks(Game *game, const json_t *names)
         game->startDeckCount = 1; // the first deck
 }
 
+static PropertyType propertyType(const json_t *property)
+{
+    if (json_is_array(json_object_get(property, "values")))
+        return PROPERTY_ENUM;
+    const char *type = json_string_value(json_object_get(property, "type"));
+    if (type && strcmp(type, "integer") == 0)
+        return PROPERTY_INTEGER;
+    if (type && strcmp(type, "boolean") == 0)
+        return PROPERTY_BOOLEAN;
+    if (type && (strcmp(type, "object") == 0 || strcmp(type, "objectList") == 0))
+        return PROPERTY_OBJECT;
+    return PROPERTY_TEXT;
+}
+
+static bool readProperty(GameProperty *property, const json_t *json)
+{
+    copyText(property->name, json_string_value(json_object_get(json, "name")));
+    copyText(property->display, json_string_value(json_object_get(json, "display")));
+    copyText(property->displayEmpty, json_string_value(json_object_get(json, "displayEmpty")));
+    property->type = propertyType(json);
+    if (property->type != PROPERTY_ENUM)
+        return true;
+
+    const json_t *values = json_object_get(json, "values");
+    size_t count = json_array_size(values), i;
+    property->choices = calloc(count + 1, sizeof *property->choices);
+    if (!property->choices)
+        return false;
+    bool hasEmpty = property->displayEmpty[0], emptyFirst = json_is_true(json_object_get(json, "displayEmptyFirst"));
+    GameChoice empty = {.flag = 1u << (count & 31)}; // the next free bit, as in CGS
+    strcpy(empty.key, property->displayEmpty);
+    strcpy(empty.display, property->displayEmpty);
+    if (hasEmpty && emptyFirst)
+        property->choices[property->choiceCount++] = empty;
+    json_t *value;
+    json_array_foreach(values, i, value) {
+        GameChoice *choice = &property->choices[property->choiceCount++];
+        copyText(choice->key, json_string_value(json_object_get(value, "key")));
+        copyText(choice->display, json_string_value(json_object_get(value, "display")));
+        choice->flag = (uint32_t)json_integer_value(json_object_get(value, "flag"));
+    }
+    if (hasEmpty && !emptyFirst)
+        property->choices[property->choiceCount++] = empty;
+    property->emptyFlag = empty.flag;
+    return true;
+}
+
 const char *gameOpen(Game *game, const char *path)
 {
     memset(game, 0, sizeof *game);
@@ -117,8 +158,12 @@ const char *gameOpen(Game *game, const char *path)
     game->propertyCount = game->pack.propertyCount < GAME_MAX_PROPERTIES ? game->pack.propertyCount
                                                                          : GAME_MAX_PROPERTIES;
     for (uint32_t i = 0; i < game->propertyCount; i++)
-        copyText(game->properties[i],
-                 json_string_value(json_object_get(json_array_get(properties, i), "display")));
+        if (!readProperty(&game->properties[i], json_array_get(properties, i))) {
+            json_decref(meta);
+            gameClose(game);
+            return "Not enough memory";
+        }
+    game->cardNameIsUnique = !json_is_false(json_object_get(meta, "cardNameIsUnique"));
 
     json_t *mat = json_object_get(meta, "playMatSize"), *grid = json_object_get(meta, "playMatGridCellSize");
     game->matWidth = positive(json_object_get(mat, "x"), 36);
@@ -139,5 +184,8 @@ const char *gameOpen(Game *game, const char *path)
 
 void gameClose(Game *game)
 {
+    for (uint32_t i = 0; i < game->propertyCount; i++)
+        free(game->properties[i].choices);
+    game->propertyCount = 0;
     packClose(&game->pack);
 }

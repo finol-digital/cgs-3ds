@@ -17,6 +17,7 @@ META := $(ROOT)/app/meta
 TARGET      ?= cgs-3ds
 BUILD       := build
 SOURCES     := source
+GRAPHICS    := gfx
 INCLUDES    :=
 
 APP_TITLE       ?= Card Game Simulator
@@ -65,7 +66,8 @@ LIBDIRS  := -L$(CTRULIB)/lib -L$(PORTLIBS)/lib
 
 CFILES   := $(wildcard $(SOURCES)/*.c)
 CPPFILES := $(wildcard $(SOURCES)/*.cpp)
-OFILES   := $(patsubst $(SOURCES)/%,$(BUILD)/%.o,$(CFILES) $(CPPFILES))
+OFILES   := $(patsubst $(SOURCES)/%,$(BUILD)/%.o,$(CFILES) $(CPPFILES)) \
+            $(patsubst $(GRAPHICS)/%.png,$(BUILD)/%.t3x.o,$(wildcard $(GRAPHICS)/*.png))
 
 # Link with g++ once there is C++ code.
 ifeq ($(strip $(CPPFILES)),)
@@ -91,6 +93,13 @@ $(BUILD)/%.c.o: $(SOURCES)/%.c | $(BUILD)
 
 $(BUILD)/%.cpp.o: $(SOURCES)/%.cpp | $(BUILD)
 	$(CXX) -MMD -MP $(CXXFLAGS) -c $< -o $@
+
+# Textures become part of the program, as <name>_t3x and <name>_t3x_size.
+$(BUILD)/%.t3x: $(GRAPHICS)/%.png | $(BUILD)
+	tex3ds -f rgb8 -z auto -o $@ $<
+
+$(BUILD)/%.t3x.o: $(BUILD)/%.t3x
+	bin2s -a 4 $< | $(CC) $(ARCH) -x assembler-with-cpp -c - -o $@
 
 # Rewritten only when the version changes, so that only then its users are compiled again.
 $(BUILD)/version.h: FORCE | $(BUILD)
