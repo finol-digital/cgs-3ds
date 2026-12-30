@@ -131,6 +131,7 @@ static const char *load(Pack *pack)
             return "The pack is damaged (section table)";
     }
 
+    memcpy(pack->hash, header.hash, sizeof pack->hash);
     pack->thumbs = sections[THMB];
     pack->zooms = sections[ZOOM];
     pack->metaLength = sections[META].length;

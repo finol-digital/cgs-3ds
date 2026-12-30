@@ -87,6 +87,8 @@ const char *gameOpen(Game *game, const char *path)
     game->rotateByDefault = action && strcmp(action, "rotate") == 0;
     json_int_t hand = json_integer_value(json_object_get(meta, "gameStartHandCount"));
     game->startHand = hand > 0 && hand < 1000 ? hand : 0;
+    json_int_t points = json_integer_value(json_object_get(meta, "gameStartPointsCount"));
+    game->startPoints = points > 0 && points < 10000 ? points : 0;
     findStartDecks(game, json_object_get(meta, "gameStartDecks"));
     json_decref(meta);
     return NULL;

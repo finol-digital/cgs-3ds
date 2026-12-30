@@ -37,5 +37,5 @@ jobs:
             -o pack_test app/tests/pack_test.c app/source/pack.c
           ./pack_test packs/*.cgspack
           cc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
-            -o table_test app/tests/table_test.c app/source/table.c app/source/pack.c -lm
+            -o table_test app/tests/table_test.c app/source/{table,save,pack}.c -lm
           ./table_test packs/*.cgspack

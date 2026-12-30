@@ -6,6 +6,7 @@
 
 #include "game.h"
 #include "images.h"
+#include "input.h"
 
 #define TOP_W 400
 #define BOTTOM_W 320
@@ -29,6 +30,8 @@ void uiBeginFrame(void);
 // Wraps lines if wrap > 0. Returns the y position below the text.
 float drawText(const char *text, float x, float y, float size, u32 color, float wrap);
 
+void drawTextCentered(const char *text, float centerX, float centerY, float size, u32 color);
+
 // Draw an image over the given area. Return false if it is not loaded yet.
 bool drawImage(u32 image, ImageKind kind, float x, float y, float width, float height);
 bool drawImageRotated(u32 image, ImageKind kind, float centerX, float centerY, float width, float height,
@@ -37,3 +40,14 @@ bool drawImageRotated(u32 image, ImageKind kind, float centerX, float centerY, f
 // The card's name, set and properties, on the top screen from x to the right edge.
 // Properties that would start below the given bottom are left out.
 void drawCardDetails(const Game *game, const PackCard *card, float x, float bottom);
+
+// Vertical scrolling by touch, with momentum.
+typedef struct {
+    float position, velocity;
+    int startX, startY, lastY;
+    bool touching, dragging;
+} Scroll;
+
+// Returns true when the touch ends as a tap.
+bool scrollTouch(Scroll *scroll, const Input *input, float maximum);
+void scrollShow(Scroll *scroll, float top, float height, float viewHeight);

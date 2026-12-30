@@ -54,17 +54,24 @@ static int popCard(Table *table, int stack)
     return card;
 }
 
+int tableDeckSize(const Pack *pack, uint32_t deck)
+{
+    const PackDeck *d = &pack->decks[deck];
+    uint32_t total = 0;
+    for (uint32_t i = 0; i < d->count; i++) {
+        uint32_t copies = pack->deckCards[d->first + i].count;
+        if (copies > TABLE_MAX_CARDS - total)
+            return 0;
+        total += copies;
+    }
+    return total;
+}
+
 int tableAddDeck(Table *table, const Pack *pack, uint32_t deck, float x, float y)
 {
     const PackDeck *d = &pack->decks[deck];
-    uint32_t total = 0, room = TABLE_MAX_CARDS - table->cardCount;
-    for (uint32_t i = 0; i < d->count; i++) {
-        uint32_t copies = pack->deckCards[d->first + i].count;
-        if (copies > room - total)
-            return -1;
-        total += copies;
-    }
-    if (total == 0)
+    int total = tableDeckSize(pack, deck);
+    if (total == 0 || total > TABLE_MAX_CARDS - table->cardCount)
         return -1;
 
     // The first card of the deck goes on top.
@@ -238,4 +245,48 @@ int tablePlay(Table *table, int index, bool faceUp, float x, float y)
     memmove(&table->hand[index], &table->hand[index + 1], (table->handCount - index) * sizeof *table->hand);
     table->cards[card].faceUp = faceUp;
     return addStack(table, x, y, 0, card, 1);
+}
+
+// --- Dice and counters ---
+
+int tableAddItem(Table *table, int sides, int value, float x, float y)
+{
+    if (table->itemCount == TABLE_MAX_ITEMS)
+        return -1;
+    table->items[table->itemCount] = (TableItem){.sides = sides, .value = value};
+    tableMoveItem(table, table->itemCount, x, y);
+    return table->itemCount++;
+}
+
+void tableRemoveItem(Table *table, int item)
+{
+    table->itemCount--;
+    memmove(&table->items[item], &table->items[item + 1], (table->itemCount - item) * sizeof *table->items);
+}
+
+void tableMoveItem(Table *table, int item, float x, float y)
+{
+    table->items[item].x = place(x, 0, table->layout.matWidth);
+    table->items[item].y = place(y, 0, table->layout.matHeight);
+}
+
+void tableRoll(Table *table, int item)
+{
+    table->items[item].value = randomBelow(table, table->items[item].sides) + 1;
+}
+
+void tableSetSides(Table *table, int item, int sides)
+{
+    table->items[item].sides = sides;
+    table->items[item].value = sides;
+}
+
+void tableCount(Table *table, int item, int change)
+{
+    int value = table->items[item].value + change;
+    if (value < TABLE_MIN_COUNTER)
+        value = TABLE_MIN_COUNTER;
+    if (value > TABLE_MAX_COUNTER)
+        value = TABLE_MAX_COUNTER;
+    table->items[item].value = value;
 }

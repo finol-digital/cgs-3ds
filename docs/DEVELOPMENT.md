@@ -141,15 +141,21 @@ shuffled and the opening hand dealt. The top screen shows the selected card and 
 - **Drag** a card to move it. This takes the top card off a stack. Drop it on another card to stack
   them, or at the bottom of the screen to hold it in your hand. Cards snap to the game's grid.
 - **Hold L and drag** to move a whole stack.
-- **Double tap** flips a card, or rotates it in games such as Dominoes that say so.
+- **Double tap** flips a card on the table, or rotates it in games such as Dominoes that say so.
 - **Circle Pad** moves the table, also while dragging.
-- **B** or **START** opens the menu to deal again or leave. Games in progress are not saved yet.
+- **B** or **START** opens the menu to add dice and counters, deal again, choose another deck, or
+  leave.
+
+The game is saved when you leave, and whenever you pause for a moment, to `cgs-3ds/saves` on the SD
+card. Picking the game again continues it. A saved game only fits the exact pack it was played with:
+after converting a game again with changes, a new game is dealt.
 
 ## Testing the app
 
 - `app/tests/pack_test.c` tests the pack reader on the PC, including with damaged packs, and
-  `app/tests/table_test.c` the rules of the card table. The files say how to run them.
+  `app/tests/table_test.c` the rules of the card table and saved games. The files say how to run them.
 - `make -C app clean && make -C app SELFTEST=1` builds a version that plays a fixed script with the
-  three built-in games, saves screenshots to `cgs-3ds/shot-*.ppm` on the SD card, then exits. Run
+  three built-in games, saves screenshots to `cgs-3ds/shot-*.ppm` on the SD card, then exits. Delete
+  `cgs-3ds/selftest`, its saved games, before each run. Run
   `make -C app clean` again afterwards.
 - **SELECT** in the app shows frame times, image load time and free memory.

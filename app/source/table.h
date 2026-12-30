@@ -12,6 +12,10 @@
 #include "pack.h"
 
 #define TABLE_MAX_CARDS 1000
+#define TABLE_MAX_ITEMS 24
+#define TABLE_MAX_SIDES 100
+#define TABLE_MIN_COUNTER -999
+#define TABLE_MAX_COUNTER 9999
 
 typedef struct {
     uint32_t card; // in the pack
@@ -24,6 +28,12 @@ typedef struct {
     int16_t top, count;
 } TableStack;
 
+// A die, or a counter if it has no sides.
+typedef struct {
+    float x, y;
+    int16_t sides, value;
+} TableItem;
+
 typedef struct {
     float cardWidth, cardHeight, matWidth, matHeight;
     float gridX, gridY; // stacks are dropped on multiples of this
@@ -32,13 +42,17 @@ typedef struct {
 typedef struct {
     TableLayout layout;
     uint64_t random;
-    int cardCount, stackCount, handCount;
+    int cardCount, stackCount, handCount, itemCount;
     TableCard cards[TABLE_MAX_CARDS];
     TableStack stacks[TABLE_MAX_CARDS];
     int16_t hand[TABLE_MAX_CARDS]; // always face up
+    TableItem items[TABLE_MAX_ITEMS]; // lie above all cards
 } Table;
 
 void tableClear(Table *table, const TableLayout *layout, uint64_t seed);
+
+// The number of cards in a deck of the pack, or 0 if there are too many for a table.
+int tableDeckSize(const Pack *pack, uint32_t deck);
 
 // Adds a deck of the pack as a face-down stack, in the deck's order. Returns the stack, or -1 if
 // the deck is empty or does not fit.
@@ -68,3 +82,11 @@ int tablePlay(Table *table, int index, bool faceUp, float x, float y);
 
 // The topmost stack at a point, or -1.
 int tableStackAt(const Table *table, float x, float y);
+
+// Adds a die, or a counter if sides is 0. Returns its index, or -1 if there are too many.
+int tableAddItem(Table *table, int sides, int value, float x, float y);
+void tableRemoveItem(Table *table, int item);
+void tableMoveItem(Table *table, int item, float x, float y); // stays inside the mat
+void tableRoll(Table *table, int item);
+void tableSetSides(Table *table, int item, int sides);
+void tableCount(Table *table, int item, int change);
