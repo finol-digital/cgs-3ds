@@ -146,9 +146,31 @@ void menuFindGames(void)
     menuLoadImages();
 }
 
-const char *menuFile(void)
+int menuCount(void)
 {
-    return s_games[s_selected].file;
+    return s_count;
+}
+
+int menuSelected(void)
+{
+    return s_selected;
+}
+
+void menuSelect(int game)
+{
+    s_selected = game;
+    s_slide = 0;
+    s_message[0] = '\0';
+}
+
+const char *menuName(int game)
+{
+    return s_games[game].cover.name;
+}
+
+const char *menuFile(int game)
+{
+    return s_games[game].file;
 }
 
 void menuSetMessage(const char *message)
@@ -178,6 +200,8 @@ static MenuChoice tap(int x, int y)
 {
     if (y >= BUTTON_Y && y < BUTTON_Y + BUTTON_H)
         return x < BOTTOM_W / 2 ? MENU_BROWSE : MENU_PLAY;
+    if (y >= FOOTER_Y)
+        return MENU_GAMES;
     if (y >= BUTTON_Y)
         return MENU_NONE;
     if (abs(x - BOTTOM_W / 2) <= CARD_W / 2)
@@ -230,6 +254,10 @@ MenuChoice menuUpdate(const Input *input)
         menuFindGames();
         return MENU_NONE;
     }
+    if (input->down & KEY_START) {
+        s_touch.active = false;
+        return MENU_GAMES;
+    }
     if (s_count == 0)
         return MENU_NONE;
 
@@ -272,6 +300,12 @@ static bool drawBanner(u32 image)
     return drawImage(image, kind, floorf((TOP_W - w) / 2), floorf((height - h) / 2), w, h);
 }
 
+void menuDrawCover(int game)
+{
+    if (!drawBanner(bannerImage(game)) && !s_games[game].cover.hasBanner)
+        drawText(s_games[game].cover.name, 20, 80, 0.9f, CLR_GOLD, TOP_W - 40);
+}
+
 void menuDrawTop(void)
 {
     drawBackground(TOP_W, 0, SCREEN_H);
@@ -280,14 +314,14 @@ void menuDrawTop(void)
         drawText("No games found. Send a game pack with CGS Receiver, or copy it to the cgs-3ds "
                  "folder on the SD card. Then press X.",
                  20, 70, 0.6f, CLR_TEXT, TOP_W - 40);
-    } else if (!drawBanner(bannerImage(s_selected)) && !s_games[s_selected].cover.hasBanner) {
-        drawText(s_games[s_selected].cover.name, 20, 80, 0.9f, CLR_GOLD, TOP_W - 40);
+    } else {
+        menuDrawCover(s_selected);
     }
     if (s_message[0]) {
         C2D_DrawRectSolid(0, 180, 0.5f, TOP_W, 36, CLR_MAROON_DARK);
         drawTextCentered(s_message, TOP_W / 2, 198, 0.55f, CLR_TEXT);
     }
-    drawText("X: refresh   START: exit", 8, 219, 0.45f, CLR_GOLD_DARK, 0);
+    drawText("X: refresh   START: games", 8, 219, 0.45f, CLR_GOLD_DARK, 0);
     drawTextRight("VERSION " APP_VERSION, TOP_W - 8, 226, 0.45f, CLR_GOLD_DARK);
 }
 
@@ -336,4 +370,6 @@ void menuDrawBottom(void)
     C2D_DrawRectangle(0, FOOTER_Y, 0.5f, BOTTOM_W, SCREEN_H - FOOTER_Y, CLR_GOLD, CLR_GOLD, CLR_GOLD_DARK,
                       CLR_GOLD_DARK);
     drawTextCentered(s_games[s_selected].cover.name, BOTTOM_W / 2, (FOOTER_Y + SCREEN_H) / 2, 0.55f, CLR_MAROON);
+    for (int i = 0; i < 3; i++) // the bar opens a list
+        C2D_DrawRectSolid(BOTTOM_W - 24, FOOTER_Y + 6 + i * 5, 0.5f, 14, 2, CLR_MAROON);
 }

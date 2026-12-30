@@ -170,7 +170,11 @@ Run the tests with `dotnet test tools/converter.tests`. Set `CGS_GAMES_DIR` to t
 The main menu works like the one in CGS: the bottom screen has a carousel with the card back of each
 game, and the top screen shows the banner of the selected one. Swipe, tap a card at the side, or use
 **Left**/**Right** or **L**/**R** to select a game. **A**, **Single-player** or a tap on the middle
-card plays it; **Y** or **Cards Explorer** shows its cards. **X** looks for new packs.
+card plays it; **Y** or **Cards Explorer** shows its cards. **X** looks for new packs. **START** or the
+bar with the game's name opens Games Management. To exit, use the **HOME** button.
+
+Games Management lists the games, here and in the Cards Explorer. **A** switches to a game, and **X**
+deletes its pack and saved table from the SD card, after asking.
 
 When you play, the game's starting deck is
 shuffled and the opening hand dealt. The top screen shows the selected card and what the buttons do.
@@ -197,11 +201,12 @@ the top screen the selected card with all its properties.
   moving past the first or last row with the **D-Pad**. The **Circle Pad** scrolls the card's text on the
   top screen.
 - **B** or the arrow at the top left goes back to the main menu.
-- **X** or the search bar searches. Queries are those of CGS: words in the name, `id:`, `set:`,
+- **Y** or the search bar searches. Queries are those of CGS: words in the name, `id:`, `set:`,
   `property:text`, `property>=1`, `property<=5`, `is:property`, `not:property`, and `property=flags` for
   enums. Use quotes around spaces, as in `"Card Type:Dragon"`.
-- **START** or the funnel opens the filters, which write such a query for you. Here you can also show
+- **X** or the funnel opens the filters, which write such a query for you. Here you can also show
   reprints: more cards with the same name, and the same card with another back.
+- **START** or **Games** opens Games Management, to browse another game.
 - Properties inside objects have names such as `stats.power`, in queries too.
 
 Games that have translations are shown in the console's language, or the closest one they have. The

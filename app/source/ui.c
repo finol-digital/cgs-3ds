@@ -303,3 +303,35 @@ void scrollShow(Scroll *scroll, float top, float height, float viewHeight)
     if (scroll->position < top + height - viewHeight)
         scroll->position = top + height - viewHeight;
 }
+
+void drawQuestion(const char *text, const char *note)
+{
+    C2D_DrawRectSolid(0, 0, 0.5f, BOTTOM_W, SCREEN_H, C2D_Color32(0, 0, 0, 0xA0));
+    C2D_DrawRectSolid(30, 74, 0.5f, 260, 92, CLR_GOLD_DARK);
+    C2D_DrawRectSolid(31, 75, 0.5f, 258, 90, CLR_PANEL);
+    drawTextCentered(text, BOTTOM_W / 2, note ? 90 : 98, fminf(0.55f, 246 / textWidth(text, 1)), CLR_TEXT);
+    if (note)
+        drawTextCentered(note, BOTTOM_W / 2, 109, 0.45f, CLR_GOLD_DARK);
+    drawButton("B: No", 40, 124, 116, 32, false);
+    drawButton("A: Yes", 164, 124, 116, 32, false);
+}
+
+Answer questionUpdate(const Input *input)
+{
+    static bool touching;
+    static int x, y;
+    if (input->down & KEY_TOUCH) {
+        touching = true;
+        x = input->touch.px;
+        y = input->touch.py;
+    }
+    bool tapped = touching && !(input->held & KEY_TOUCH);
+    if (tapped)
+        touching = false;
+    bool onButtons = tapped && y >= 124 && y < 156;
+    if ((input->down & KEY_B) || (onButtons && x >= 40 && x < 156))
+        return ANSWER_NO;
+    if ((input->down & KEY_A) || (onButtons && x >= 164 && x < 280))
+        return ANSWER_YES;
+    return ANSWER_NONE;
+}

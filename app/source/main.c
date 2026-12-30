@@ -4,6 +4,7 @@
 // (explorer.c).
 
 #include "explorer.h"
+#include "games.h"
 #include "game.h"
 #include "images.h"
 #include "input.h"
@@ -27,16 +28,22 @@ typedef struct {
     bool stats;
     bool open;    // whether a game is
     bool playing; // at the table, instead of browsing the cards
+    bool managing; // the games, over the main menu or the Cards Explorer
     Game game;
 } App;
 
 static App s_app;
 
+static void gamePaths(int game, char path[MENU_PATH], char save[MENU_PATH])
+{
+    snprintf(path, MENU_PATH, MENU_DIR "/%.200s", menuFile(game));
+    snprintf(save, MENU_PATH, SAVE_DIR "/%.200s.save", menuFile(game));
+}
+
 static void openGame(App *app, bool play)
 {
     char path[MENU_PATH], save[MENU_PATH];
-    snprintf(path, sizeof path, MENU_DIR "/%.200s", menuFile());
-    snprintf(save, sizeof save, SAVE_DIR "/%.200s.save", menuFile());
+    gamePaths(menuSelected(), path, save);
     const char *error = gameOpen(&app->game, path, settingsLanguage());
     if (!error && (error = play ? playStart(&app->game, save) : explorerOpen(&app->game)))
         gameClose(&app->game);
@@ -59,6 +66,68 @@ static void closeGame(App *app)
     menuLoadImages(); // stops using the pack
     gameClose(&app->game);
     app->open = false;
+}
+
+// --- Games Management ---
+
+static void manageGames(App *app)
+{
+    menuLoadImages(); // instead of those of the pack
+    app->managing = true;
+    gamesOpen();
+}
+
+static void stopManaging(App *app)
+{
+    app->managing = false;
+    if (app->open)
+        imagesSetPack(&app->game.pack);
+}
+
+static void selectGame(App *app, int game)
+{
+    app->managing = false;
+    if (game == menuSelected()) {
+        stopManaging(app);
+        return;
+    }
+    bool browsing = app->open;
+    closeGame(app);
+    menuSelect(game);
+    if (browsing)
+        openGame(app, false); // if this fails, the main menu says why
+}
+
+static void deleteGame(App *app, int game)
+{
+    char path[MENU_PATH], save[MENU_PATH];
+    gamePaths(game, path, save);
+    if (game == menuSelected())
+        closeGame(app);
+    bool deleted = remove(path) == 0;
+    if (deleted)
+        remove(save); // there may be none
+    menuFindGames();
+    menuSetMessage(deleted ? "" : "The game could not be deleted");
+    if (!deleted)
+        stopManaging(app);
+}
+
+static void updateGames(App *app, const Input *input)
+{
+    switch (gamesUpdate(input)) {
+    case GAMES_OPEN:
+        break;
+    case GAMES_CLOSED:
+        stopManaging(app);
+        break;
+    case GAMES_SELECT:
+        selectGame(app, gamesFocused());
+        break;
+    case GAMES_DELETE:
+        deleteGame(app, gamesFocused());
+        break;
+    }
 }
 
 // --- Statistics ---
@@ -103,16 +172,24 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
     while (aptMainLoop()) {
         Input input;
         inputRead(&input);
-        if ((input.down & KEY_START) && !app->open)
-            break;
         if (input.down & KEY_SELECT)
             app->stats = !app->stats;
-        if (app->open) {
-            if (!(app->playing ? playUpdate(&input) : explorerUpdate(&input)))
+        if (app->managing) {
+            updateGames(app, &input);
+        } else if (app->open && app->playing) {
+            if (!playUpdate(&input))
+                closeGame(app);
+        } else if (app->open) {
+            ExplorerResult result = explorerUpdate(&input);
+            if (result == EXPLORER_GAMES)
+                manageGames(app);
+            else if (result == EXPLORER_CLOSED)
                 closeGame(app);
         } else {
             MenuChoice choice = menuUpdate(&input);
-            if (choice != MENU_NONE)
+            if (choice == MENU_GAMES)
+                manageGames(app);
+            else if (choice != MENU_NONE)
                 openGame(app, choice == MENU_PLAY);
         }
         updateStats(&stats);
@@ -123,7 +200,9 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 
         C2D_TargetClear(top, CLR_TABLE);
         C2D_SceneBegin(top);
-        if (app->open && app->playing)
+        if (app->managing)
+            gamesDrawTop();
+        else if (app->open && app->playing)
             playDrawTop();
         else if (app->open)
             explorerDrawTop();
@@ -136,7 +215,9 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 
         C2D_TargetClear(bottom, CLR_TABLE);
         C2D_SceneBegin(bottom);
-        if (app->open && app->playing)
+        if (app->managing)
+            gamesDrawBottom();
+        else if (app->open && app->playing)
             playDrawBottom();
         else if (app->open)
             explorerDrawBottom();

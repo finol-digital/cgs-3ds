@@ -10,7 +10,7 @@
 #define MENU_DIR "sdmc:/cgs-3ds" // where the packs are
 #define MENU_PATH 256
 
-typedef enum { MENU_NONE, MENU_PLAY, MENU_BROWSE } MenuChoice;
+typedef enum { MENU_NONE, MENU_PLAY, MENU_BROWSE, MENU_GAMES } MenuChoice;
 
 // Looks for packs, and loads images for the menu.
 void menuFindGames(void);
@@ -18,10 +18,18 @@ void menuFindGames(void);
 // Call when coming back to the menu, before closing the pack that images were loaded from.
 void menuLoadImages(void);
 
-// Returns what to do with the selected game.
+// Returns what to do with the selected game, or MENU_GAMES to open Games Management.
 MenuChoice menuUpdate(const Input *input);
-const char *menuFile(void); // name of the selected pack in MENU_DIR
+
+int menuCount(void);
+int menuSelected(void);
+void menuSelect(int game);
+const char *menuName(int game);
+const char *menuFile(int game); // name of the pack in MENU_DIR
 void menuSetMessage(const char *message);
+
+// The banner of a game, or its name, on the top screen.
+void menuDrawCover(int game);
 
 void menuDrawTop(void);
 void menuDrawBottom(void);

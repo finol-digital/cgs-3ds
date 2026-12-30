@@ -11,8 +11,9 @@
 const char *explorerOpen(Game *game);
 void explorerClose(void);
 
-// Returns false to go back to the main menu.
-bool explorerUpdate(const Input *input);
+// EXPLORER_CLOSED is to go back to the main menu, EXPLORER_GAMES to open Games Management.
+typedef enum { EXPLORER_OPEN, EXPLORER_CLOSED, EXPLORER_GAMES } ExplorerResult;
+ExplorerResult explorerUpdate(const Input *input);
 
 void explorerDrawTop(void);
 void explorerDrawBottom(void);

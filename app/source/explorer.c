@@ -24,6 +24,7 @@
 #define FILTER_X 284
 #define PAGE_X 70 // the page buttons reach this far to the sides of the middle
 #define HINTS_Y 204
+#define GAMES_W 78 // the button at the left of the footer
 
 static struct {
     Game *game;
@@ -185,17 +186,18 @@ static void openFilters(void)
     filterOpen(s.game, &s.filters);
 }
 
-// Returns false to go back to the main menu.
-static bool tap(int x, int y)
+static ExplorerResult tap(int x, int y)
 {
     if (y < HEADER_H) {
         if (x < BACK_W)
-            return false;
+            return EXPLORER_CLOSED;
         if (x >= FILTER_X)
             openFilters();
         else
             typeSearch();
     } else if (y >= FOOTER_Y) {
+        if (x < GAMES_W)
+            return EXPLORER_GAMES;
         if (abs(x - BOTTOM_W / 2) <= PAGE_X)
             turnPage(x < BOTTOM_W / 2 ? -1 : 1);
     } else {
@@ -203,10 +205,10 @@ static bool tap(int x, int y)
         if (row < pageRows())
             selectCard(currentPage() * pageSize() + row * COLUMNS + x / COLUMN_W);
     }
-    return true;
+    return EXPLORER_OPEN;
 }
 
-bool explorerUpdate(const Input *input)
+ExplorerResult explorerUpdate(const Input *input)
 {
     if (s.filtering) {
         FilterResult result = filterUpdate(input);
@@ -221,18 +223,22 @@ bool explorerUpdate(const Input *input)
             settingsSave();
         if (result == FILTER_SEARCH)
             find();
-        return true;
+        return EXPLORER_OPEN;
     }
 
     if (input->down & KEY_B)
-        return false;
-    if (input->down & KEY_X) {
+        return EXPLORER_CLOSED;
+    if (input->down & KEY_Y) {
         typeSearch();
-        return true;
+        return EXPLORER_OPEN;
+    }
+    if (input->down & KEY_X) {
+        openFilters();
+        return EXPLORER_OPEN;
     }
     if (input->down & KEY_START) {
-        openFilters();
-        return true;
+        s.touch.touching = false;
+        return EXPLORER_GAMES;
     }
     const PackCard *card = selectedCard();
     if ((input->down & KEY_A) && card)
@@ -260,7 +266,7 @@ bool explorerUpdate(const Input *input)
 
     if (scrollTouch(&s.touch, input, 0))
         return tap(s.touch.startX, s.touch.startY);
-    return true;
+    return EXPLORER_OPEN;
 }
 
 // --- Top screen ---
@@ -297,7 +303,7 @@ static void drawDetails(const PackCard *card, const char *backName, float x)
         C2D_DrawRectSolid(TOP_W - 3, (HINTS_Y - bar) * s.textY / s.textHidden, 0.5f, 3, bar, CLR_GOLD_DARK);
     }
     C2D_DrawRectSolid(x, HINTS_Y, 0.5f, width, 1, CLR_GOLD_DARK);
-    drawText("A: turn over\nX: search   START: filter", x, HINTS_Y + 5, 0.42f, CLR_GOLD_DARK, 0);
+    drawText("A: turn over   Y: search\nX: filter   START: games", x, HINTS_Y + 5, 0.42f, CLR_GOLD_DARK, 0);
 }
 
 void explorerDrawTop(void)
@@ -310,7 +316,7 @@ void explorerDrawTop(void)
     const PackCard *card = selectedCard();
     if (!card) {
         drawText("No cards found", 20, 20, 0.7f, CLR_GOLD, 0);
-        drawText("X: search   START: filter   B: main menu", 20, 212, 0.5f, CLR_GOLD_DARK, 0);
+        drawText("Y: search   X: filter   START: games   B: main menu", 20, 212, 0.5f, CLR_GOLD_DARK, 0);
         return;
     }
     const char *backName;
@@ -354,6 +360,7 @@ static void drawFooter(void)
     C2D_DrawRectangle(0, FOOTER_Y + 2, 0.5f, BOTTOM_W, SCREEN_H - FOOTER_Y - 2, CLR_MAROON_DARK, CLR_MAROON_DARK,
                       CLR_PANEL, CLR_PANEL);
     float y = (FOOTER_Y + 2 + SCREEN_H) / 2, middle = BOTTOM_W / 2;
+    drawButton("Games", 2, FOOTER_Y + 4, GAMES_W - 4, SCREEN_H - FOOTER_Y - 6, false);
     char text[48];
     snprintf(text, sizeof text, "%d / %d", currentPage() + 1, pageCount());
     drawTextCentered(text, middle, y, fminf(0.5f, 70 / textWidth(text, 1)), CLR_TEXT); // between the arrows

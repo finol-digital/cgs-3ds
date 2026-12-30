@@ -351,22 +351,10 @@ static void clear(void)
 
 static FilterResult updateQuestion(const Input *input)
 {
-    static bool touching;
-    if (input->down & KEY_TOUCH) {
-        touching = true;
-        s.scroll.startX = input->touch.px;
-        s.scroll.startY = input->touch.py;
-    }
-    bool tapped = touching && !(input->held & KEY_TOUCH);
-    if (tapped)
-        touching = false;
-    bool onButtons = tapped && s.scroll.startY >= 124 && s.scroll.startY < 156;
-    bool yes = (input->down & KEY_A) || (onButtons && s.scroll.startX >= 164 && s.scroll.startX < 280);
-    bool no = (input->down & KEY_B) || (onButtons && s.scroll.startX >= 40 && s.scroll.startX < 156);
-    if (yes)
+    Answer answer = questionUpdate(input);
+    if (answer == ANSWER_YES)
         clear();
-    if (yes || no)
-        s.asking = false;
+    s.asking = answer == ANSWER_NONE;
     return FILTER_OPEN;
 }
 
@@ -376,7 +364,7 @@ FilterResult filterUpdate(const Input *input)
         return updateQuestion(input);
     if (input->down & KEY_B)
         return FILTER_CLOSED;
-    if (input->down & KEY_START)
+    if (input->down & KEY_Y)
         return FILTER_SEARCH;
     if (input->down & KEY_X) {
         s.asking = true;
@@ -486,19 +474,13 @@ void filterDrawBottom(void)
     C2D_DrawRectSolid(0, 0, 0.5f, BOTTOM_W, HEADER_H, CLR_PANEL);
     C2D_DrawRectSolid(0, HEADER_H - 1, 0.5f, BOTTOM_W, 1, CLR_GOLD_DARK);
     drawTextCentered("Filter Cards", BOTTOM_W / 2, HEADER_H / 2, 0.55f, CLR_GOLD);
-    drawButton("X", BOTTOM_W - 34, 2, 32, HEADER_H - 5, false);
+    drawButton("B", BOTTOM_W - 34, 2, 32, HEADER_H - 5, false);
     C2D_DrawRectSolid(0, BUTTONS_Y, 0.5f, BOTTOM_W, SCREEN_H - BUTTONS_Y, CLR_PANEL);
     drawButton("X: Clear", 2, BUTTONS_Y + 2, BOTTOM_W / 2 - 3, SCREEN_H - BUTTONS_Y - 4, false);
-    drawButton("START: Search", BOTTOM_W / 2 + 1, BUTTONS_Y + 2, BOTTOM_W / 2 - 3, SCREEN_H - BUTTONS_Y - 4, false);
+    drawButton("Y: Search", BOTTOM_W / 2 + 1, BUTTONS_Y + 2, BOTTOM_W / 2 - 3, SCREEN_H - BUTTONS_Y - 4, false);
 
-    if (!s.asking)
-        return;
-    C2D_DrawRectSolid(0, 0, 0.5f, BOTTOM_W, SCREEN_H, C2D_Color32(0, 0, 0, 0xA0));
-    C2D_DrawRectSolid(30, 74, 0.5f, 260, 92, CLR_GOLD_DARK);
-    C2D_DrawRectSolid(31, 75, 0.5f, 258, 90, CLR_PANEL);
-    drawTextCentered("Clear all search filters?", BOTTOM_W / 2, 98, 0.55f, CLR_TEXT);
-    drawButton("B: No", 40, 124, 116, 32, false);
-    drawButton("A: Yes", 164, 124, 116, 32, false);
+    if (s.asking)
+        drawQuestion("Clear all search filters?", NULL);
 }
 
 void filterDrawTop(void)
@@ -511,5 +493,5 @@ void filterDrawTop(void)
     if (!settingsHasFont())
         drawText("This console has no font for that language.", 20, 190, 0.5f, CLR_SELECTED, 0);
     C2D_DrawRectSolid(0, 214, 0.5f, TOP_W, SCREEN_H - 214, CLR_PANEL);
-    drawTextCentered("A: change   X: clear   START: search   B: close", TOP_W / 2, 227, 0.45f, CLR_GOLD_DARK);
+    drawTextCentered("A: change   X: clear   Y: search   B: close", TOP_W / 2, 227, 0.45f, CLR_GOLD_DARK);
 }
