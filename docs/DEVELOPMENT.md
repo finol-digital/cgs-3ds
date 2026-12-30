@@ -193,8 +193,9 @@ It shows the cards of a game like the Cards Explorer of CGS. The bottom screen h
 the top screen the selected card with all its properties.
 
 - Tap a card to select it. **A** turns it over.
-- Drag to scroll. The arrows at the bottom, **L** and **R** turn pages. The **Circle Pad** scrolls the
-  card's text on the top screen.
+- Cards are on pages that fit the screen. The arrows at the bottom, **L** and **R** turn them, as does
+  moving past the first or last row with the **D-Pad**. The **Circle Pad** scrolls the card's text on the
+  top screen.
 - **B** or the arrow at the top left goes back to the main menu.
 - **X** or the search bar searches. Queries are those of CGS: words in the name, `id:`, `set:`,
   `property:text`, `property>=1`, `property<=5`, `is:property`, `not:property`, and `property=flags` for

@@ -84,7 +84,7 @@ static const Step s_script[] = {
     {.name = "", .keys = KEY_R},
     {.name = "", .x = 80, .y = 194}, // Cards Explorer
     {.name = "standard-card-tapped", .x = 224, .y = 80},
-    {.name = "standard-scrolled", .x = 200, .y = 190, .dragY = -140},
+    {.name = "standard-dragged", .x = 200, .y = 190, .dragY = -140}, // does nothing
     {.name = "standard-back", .keys = KEY_A},
     {.name = "standard-dark-back", .keys = KEY_A},
     {.name = "standard-front", .keys = KEY_A},
@@ -92,6 +92,8 @@ static const Step s_script[] = {
     {.name = "standard-page-wrapped", .keys = KEY_L},
     {.name = "", .keys = KEY_L},
     {.name = "standard-last-page", .keys = KEY_L},
+    {.name = "standard-page-up", .keys = KEY_DUP},
+    {.name = "standard-page-down", .keys = KEY_DDOWN},
     {.name = "standard-search", .x = 160, .y = 16, .text = "ace of"},
     {.name = "standard-search-flags", .keys = KEY_X, .text = "suit=12 rank:king"},
     {.name = "standard-search-none", .keys = KEY_X, .text = "nothing"},

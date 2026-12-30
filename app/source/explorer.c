@@ -22,7 +22,7 @@
 #define VIEW_H (FOOTER_Y - HEADER_H)
 #define BACK_W 44
 #define FILTER_X 284
-#define PAGE_X 60 // the page buttons reach this far to the sides of the middle
+#define PAGE_X 70 // the page buttons reach this far to the sides of the middle
 #define HINTS_Y 204
 
 static struct {
@@ -31,8 +31,8 @@ static struct {
     Filters filters;
     char query[SEARCH_QUERY]; // in the search bar
     u32 *shown;
-    int shownCount, selected;
-    Scroll scroll;
+    int shownCount, selected; // the page is that of the selected card
+    Scroll touch;             // only tells taps from drags, as pages do not scroll
     float cardW, cardH;
     int side; // 0 is the front, n the nth card of the group's back
     float textY, textHidden; // how far the details are scrolled, and can be
@@ -50,7 +50,7 @@ static void find(void)
     filtersFormat(&s.filters, s.query, sizeof s.query);
     s.shownCount = searchCards(&s.search, &s.filters, g_settings.hideReprints, s.shown);
     s.selected = 0;
-    s.scroll = (Scroll){0};
+    s.touch = (Scroll){0};
     resetCard();
 }
 
@@ -126,46 +126,40 @@ static float rowHeight(void)
     return s.cardH + GAP;
 }
 
-static int rowCount(void)
-{
-    return (s.shownCount + COLUMNS - 1) / COLUMNS;
-}
-
-// How far the cards can be scrolled.
-static float scrollMaximum(void)
-{
-    return fmaxf(0, rowCount() * rowHeight() + GAP - VIEW_H);
-}
-
 // --- Pages ---
 
 static int pageRows(void)
 {
-    int rows = VIEW_H / rowHeight();
+    int rows = (VIEW_H - GAP) / rowHeight();
     return rows > 0 ? rows : 1;
+}
+
+static int pageSize(void)
+{
+    return pageRows() * COLUMNS;
 }
 
 static int pageCount(void)
 {
-    int pages = (rowCount() + pageRows() - 1) / pageRows();
+    int pages = (s.shownCount + pageSize() - 1) / pageSize();
     return pages > 0 ? pages : 1;
 }
 
 static int currentPage(void)
 {
-    if (s.scroll.position >= scrollMaximum() - 1)
-        return pageCount() - 1;
-    int page = (s.scroll.position / rowHeight() + 0.5f) / pageRows();
-    return page < pageCount() ? page : pageCount() - 1;
+    return s.selected / pageSize();
+}
+
+// The top of the first row. The rows are in the middle of the screen.
+static float pageTop(void)
+{
+    return HEADER_H + floorf((VIEW_H - (pageRows() * rowHeight() - GAP)) / 2);
 }
 
 // Goes round, as in CGS.
 static void turnPage(int direction)
 {
-    int page = (currentPage() + direction + pageCount()) % pageCount();
-    s.scroll.velocity = 0;
-    s.scroll.position = page * pageRows() * rowHeight();
-    selectCard(page * pageRows() * COLUMNS);
+    selectCard((currentPage() + direction + pageCount()) % pageCount() * pageSize());
 }
 
 // --- Input ---
@@ -205,8 +199,9 @@ static bool tap(int x, int y)
         if (abs(x - BOTTOM_W / 2) <= PAGE_X)
             turnPage(x < BOTTOM_W / 2 ? -1 : 1);
     } else {
-        int row = (y - HEADER_H + s.scroll.position) / rowHeight();
-        selectCard(row * COLUMNS + x / COLUMN_W);
+        int row = (y - pageTop() + GAP / 2) / rowHeight();
+        if (row < pageRows())
+            selectCard(currentPage() * pageSize() + row * COLUMNS + x / COLUMN_W);
     }
     return true;
 }
@@ -243,17 +238,17 @@ bool explorerUpdate(const Input *input)
     if ((input->down & KEY_A) && card)
         s.side = (s.side + 1) % sideCount(card);
 
-    int before = s.selected;
     if (input->repeat & KEY_DRIGHT)
         selectCard(s.selected + 1);
     if (input->repeat & KEY_DLEFT)
         selectCard(s.selected - 1);
-    if (input->repeat & KEY_DDOWN)
-        selectCard(s.selected + COLUMNS);
+    if (input->repeat & KEY_DDOWN) {
+        int last = s.shownCount - 1; // the last row may be shorter
+        if (s.selected / COLUMNS < last / COLUMNS)
+            selectCard(s.selected + COLUMNS < last ? s.selected + COLUMNS : last);
+    }
     if (input->repeat & KEY_DUP)
         selectCard(s.selected - COLUMNS);
-    if (s.selected != before)
-        scrollShow(&s.scroll, s.selected / COLUMNS * rowHeight(), rowHeight() + GAP, VIEW_H);
     if (input->repeat & KEY_R)
         turnPage(1);
     else if (input->repeat & KEY_L)
@@ -263,8 +258,8 @@ bool explorerUpdate(const Input *input)
     float stick = abs(input->circle.dy) > 20 ? input->circle.dy / 20.0f : 0;
     s.textY = fmaxf(0, fminf(s.textHidden, s.textY - stick));
 
-    if (scrollTouch(&s.scroll, input, scrollMaximum()))
-        return tap(s.scroll.startX, s.scroll.startY);
+    if (scrollTouch(&s.touch, input, 0))
+        return tap(s.touch.startX, s.touch.startY);
     return true;
 }
 
@@ -361,7 +356,7 @@ static void drawFooter(void)
     float y = (FOOTER_Y + 2 + SCREEN_H) / 2, middle = BOTTOM_W / 2;
     char text[48];
     snprintf(text, sizeof text, "%d / %d", currentPage() + 1, pageCount());
-    drawTextCentered(text, middle, y, 0.5f, CLR_TEXT);
+    drawTextCentered(text, middle, y, fminf(0.5f, 70 / textWidth(text, 1)), CLR_TEXT); // between the arrows
     C2D_DrawTriangle(middle - 48, y, CLR_TEXT, middle - 40, y - 6, CLR_TEXT, middle - 40, y + 6, CLR_TEXT, 0.5f);
     C2D_DrawTriangle(middle + 48, y, CLR_TEXT, middle + 40, y - 6, CLR_TEXT, middle + 40, y + 6, CLR_TEXT, 0.5f);
     drawTextCentered("L", middle - 64, y, 0.42f, CLR_GOLD_DARK);
@@ -378,24 +373,23 @@ void explorerDrawBottom(void)
     }
     drawBackground(BOTTOM_W, 0, SCREEN_H);
     const Pack *pack = &s.game->pack;
-    float rowH = rowHeight();
-    int first = (int)(s.scroll.position / rowH) * COLUMNS;
-    int rows = (int)(VIEW_H / rowH) + 2;
-
-    for (int i = first; i < first + rows * COLUMNS && i < s.shownCount; i++) {
+    int size = pageSize(), first = currentPage() * size;
+    for (int i = first; i < first + size && i < s.shownCount; i++) {
         float x = i % COLUMNS * COLUMN_W + floorf((COLUMN_W - s.cardW) / 2);
-        float y = floorf(HEADER_H + GAP + i / COLUMNS * rowH - s.scroll.position);
+        float y = floorf(pageTop() + (i - first) / COLUMNS * rowHeight());
         if (i == s.selected)
             C2D_DrawRectSolid(x - 3, y - 3, 0.5f, s.cardW + 6, s.cardH + 6, CLR_SELECTED);
         if (!drawImage(pack->cards[s.shown[i]].image, IMAGE_THUMB, x, y, s.cardW, s.cardH))
             C2D_DrawRectSolid(x, y, 0.5f, s.cardW, s.cardH, CLR_MAROON_DARK);
     }
 
-    // Load the next and previous screens ahead of scrolling.
+    // Load the next and previous pages ahead, also those round the ends.
     C2D_Image ignored;
-    for (int i = first - rows * COLUMNS; i < first + 2 * rows * COLUMNS; i++)
-        if ((i < first || i >= first + rows * COLUMNS) && i >= 0 && i < s.shownCount)
+    for (int side = 1; side >= -1; side -= 2) {
+        int other = (currentPage() + side + pageCount()) % pageCount() * size;
+        for (int i = other; i < other + size && i < s.shownCount; i++)
             imageGet(pack->cards[s.shown[i]].image, IMAGE_THUMB, &ignored);
+    }
 
     drawHeader();
     drawFooter();
