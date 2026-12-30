@@ -6,6 +6,7 @@
 #   make send IP=<console>   build the .cia and send it over Wi-Fi to CGS Receiver
 #   make run      send the .3dsx to a console running the Homebrew Launcher (3dslink)
 #   make clean    remove build output
+# SELFTEST=1 builds a scripted demo that saves screenshots (run `make clean` before and after).
 #
 # Compiles with devkitPro if DEVKITARM is set, otherwise in the devkitpro/devkitarm Docker image.
 
@@ -35,7 +36,8 @@ ifeq ($(strip $(DEVKITARM)),)
 
 all:
 	docker run --rm -u $$(id -u):$$(id -g) -v "$(ROOT)":/src \
-		-w "/src/$(notdir $(CURDIR))" devkitpro/devkitarm make
+		-w "/src/$(notdir $(CURDIR))" devkitpro/devkitarm make TARGET="$(TARGET)" \
+		APP_TITLE="$(APP_TITLE)" APP_DESCRIPTION="$(APP_DESCRIPTION)" SELFTEST="$(SELFTEST)"
 
 else
 
@@ -43,11 +45,12 @@ include $(DEVKITARM)/3ds_rules
 
 ARCH     := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 CFLAGS   := -g -O2 -Wall -Wextra -mword-relocations -ffunction-sections $(ARCH) \
-            -D__3DS__ $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) -I$(CTRULIB)/include
+            -D__3DS__ $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) -I$(CTRULIB)/include \
+            -I$(PORTLIBS)/include $(if $(SELFTEST),-DSELFTEST)
 CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++17
 CFLAGS   += -std=gnu11
 LDFLAGS  := -specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(BUILD)/$(TARGET).map
-LIBS     := -lcitro2d -lcitro3d -lctru -lm
+LIBS     := -ljansson -lcitro2d -lcitro3d -lctru -lm
 LIBDIRS  := -L$(CTRULIB)/lib -L$(PORTLIBS)/lib
 
 CFILES   := $(wildcard $(SOURCES)/*.c)
@@ -89,7 +92,7 @@ endif
 # makerom runs on the host, not in the container.
 cia: all
 	$(MAKEROM) -f cia -target d -desc app:4 -rsf $(META)/cia.rsf \
-		-DCIA_TITLE=$(CIA_TITLE) -DCIA_CODE=$(CIA_CODE) -DCIA_UNIQUE_ID=$(CIA_UNIQUE_ID) \
+		"-DCIA_TITLE=$(CIA_TITLE)" "-DCIA_CODE=$(CIA_CODE)" "-DCIA_UNIQUE_ID=$(CIA_UNIQUE_ID)" \
 		-elf $(BUILD)/$(TARGET).elf -icon $(BUILD)/$(TARGET).smdh -banner $(META)/banner.bnr \
 		-o $(TARGET)-dev.cia
 	@echo built ... $(TARGET)-dev.cia

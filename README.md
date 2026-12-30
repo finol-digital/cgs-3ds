@@ -3,8 +3,8 @@
 [Card Game Simulator](https://www.cardgamesimulator.com/) for the Nintendo 3DS family
 (developed on a New Nintendo 2DS XL), as native homebrew.
 
-- `app/` – 3DS client (C/C++, devkitPro: devkitARM, libctru, citro2d). Hello world for now
-- `receiver/` – sends dev builds to the console over Wi-Fi
+- `app/` – 3DS client (C/C++, devkitPro: devkitARM, libctru, citro2d). A card viewer for now
+- `receiver/` – sends dev builds and games to the console over Wi-Fi
 - `tools/converter/` – converts a CGS game into a [3DS game pack](docs/PACK_FORMAT.md) (C#)
 - `protocol/` – CGS Table Protocol (CTP) for cross-platform multiplayer *(planned)*
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //
-// Receives .cia builds over Wi-Fi and saves them to the SD card root, so they
-// can be installed from DevMenu without removing the card. It speaks just
-// enough HTTP for `curl -T file.cia http://<ip>:8000/`. It never installs or
+// Receives files over Wi-Fi, so the SD card can stay in the console: .cia builds
+// go to the SD card root, to be installed from DevMenu, and .cgspack game packs
+// to the app's folder. It speaks just enough HTTP for `curl -T file.cia http://<ip>:8000/`. It never installs or
 // runs what it receives.
 
 #include <3ds.h>
@@ -18,6 +18,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #define PORT 8000
@@ -30,6 +31,8 @@
 #define UI_INTERVAL_MS 100
 #define IDLE_TIMEOUT_MS 10000
 #define TMP_PATH "sdmc:/cgs-receiver.part"
+#define OLD_PATH "sdmc:/cgs-receiver.old"
+#define PACK_DIR "sdmc:/cgs-3ds"
 
 static char s_header[HEADER_MAX + 1];
 static u8 s_chunk[CHUNK];
@@ -118,12 +121,18 @@ static const char *headerValue(const char *header, const char *name)
     return NULL;
 }
 
-// Accepts only a plain "<name>.cia", so a request can neither leave the SD
-// root nor replace other kinds of files.
+static bool hasExtension(const char *name, const char *extension)
+{
+    size_t len = strlen(name), extensionLen = strlen(extension);
+    return len > extensionLen && strcasecmp(name + len - extensionLen, extension) == 0;
+}
+
+// Accepts only a plain "<name>.cia" or "<name>.cgspack", so a request can
+// neither choose a folder nor replace other kinds of files.
 static bool validName(const char *name)
 {
-    size_t len = strlen(name);
-    if (len < 5 || len > NAME_MAX_LEN || name[0] == '.' || strcasecmp(name + len - 4, ".cia") != 0)
+    if (strlen(name) > NAME_MAX_LEN || name[0] == '.' ||
+        (!hasExtension(name, ".cia") && !hasExtension(name, ".cgspack")))
         return false;
     for (; *name; name++)
         if (!isalnum((unsigned char)*name) && !strchr("._-", *name))
@@ -165,6 +174,52 @@ static bool receiveBody(int fd, FILE *file, const u8 *early, u32 earlyLen, u32 s
     return true;
 }
 
+// Copies the file name out of "PUT /<name> HTTP/...".
+static bool parseTarget(const char *header, char *name, size_t size)
+{
+    static const char method[] = "PUT /";
+    if (strncmp(header, method, sizeof method - 1) != 0)
+        return false;
+    const char *start = header + sizeof method - 1;
+    size_t len = strcspn(start, " \r\n");
+    if (len >= size || strncmp(start + len, " HTTP/", 6) != 0)
+        return false;
+    memcpy(name, start, len);
+    name[len] = '\0';
+    return validName(name);
+}
+
+// Returns 0 unless the text up to the line's end is a number that fits.
+static u32 parseLength(const char *text)
+{
+    u64 value = 0;
+    const char *c = text;
+    for (; isdigit((unsigned char)*c); c++) {
+        value = value * 10 + (*c - '0');
+        if (value > UINT32_MAX)
+            return 0;
+    }
+    while (*c == ' ' || *c == '\t')
+        c++;
+    return c != text && *c == '\r' ? value : 0;
+}
+
+// Moves the received file to its place. If that fails, the old file is put
+// back; if even that fails, it is left at OLD_PATH.
+static bool replaceFile(const char *path)
+{
+    remove(OLD_PATH);
+    bool hadOld = rename(path, OLD_PATH) == 0;
+    if (rename(TMP_PATH, path) != 0) {
+        if (hadOld)
+            rename(OLD_PATH, path);
+        return false;
+    }
+    if (hadOld)
+        remove(OLD_PATH);
+    return true;
+}
+
 static void handleClient(int fd)
 {
     int used = 0;
@@ -186,14 +241,14 @@ static void handleClient(int fd)
     u32 earlyLen = used - (early - (const u8 *)s_header);
 
     char name[NAME_MAX_LEN + 2];
-    if (sscanf(s_header, "PUT /%65[^ /?] HTTP/", name) != 1 || !validName(name)) {
-        reply(fd, "400 Bad Request", "Use: curl -T <name>.cia http://<ip>:8000/");
+    if (!parseTarget(s_header, name, sizeof name)) {
+        reply(fd, "400 Bad Request", "Use: curl -T <name>.cia or <name>.cgspack http://<ip>:8000/");
         return;
     }
     const char *lengthText = headerValue(s_header, "Content-Length");
-    u32 size = lengthText ? strtoul(lengthText, NULL, 10) : 0;
+    u32 size = lengthText ? parseLength(lengthText) : 0;
     if (size == 0) {
-        reply(fd, "411 Length Required", "Content-Length required");
+        reply(fd, "411 Length Required", "A valid Content-Length is required");
         return;
     }
     if (headerValue(s_header, "Expect"))
@@ -213,12 +268,13 @@ static void handleClient(int fd)
     ok = fclose(file) == 0 && ok;
 
     // Replace the old build only once the new one is complete.
-    char path[NAME_MAX_LEN + 16];
-    snprintf(path, sizeof path, "sdmc:/%s", name);
-    if (ok) {
-        remove(path);
-        ok = rename(TMP_PATH, path) == 0;
-    }
+    char path[NAME_MAX_LEN + 32];
+    bool isPack = hasExtension(name, ".cgspack");
+    if (isPack)
+        mkdir(PACK_DIR, 0777);
+    snprintf(path, sizeof path, "%s/%s", isPack ? PACK_DIR : "sdmc:", name);
+    if (ok)
+        ok = replaceFile(path);
     if (!ok) {
         remove(TMP_PATH);
         reply(fd, "500 Internal Server Error", "Transfer failed");
@@ -226,8 +282,8 @@ static void handleClient(int fd)
     }
     char saved[128];
     snprintf(saved, sizeof saved,
-             "Saved %lu KB in %lu ms (SD card %lu ms).\nPress START, then install it from SDMC.",
-             size / 1024, totalMs, sdMs);
+             "Saved %lu KB in %lu ms (SD card %lu ms).\n%s", size / 1024, totalMs, sdMs,
+             isPack ? "Open Card Game Simulator to use it." : "Press START, then install it from SDMC.");
     reply(fd, "201 Created", saved);
 }
 
