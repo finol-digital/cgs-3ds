@@ -84,15 +84,10 @@ static const Step s_script[] = {
     {.name = "", .keys = KEY_R},
     {.name = "", .x = 80, .y = 194}, // Cards Explorer
     {.name = "standard-card-tapped", .x = 224, .y = 80},
-    {.name = "standard-zoomed", .x = 224, .y = 80}, // the same card again
-    {.name = "", .keys = KEY_B},
     {.name = "standard-scrolled", .x = 200, .y = 190, .dragY = -140},
-    {.name = "standard-back", .keys = KEY_Y},
-    {.name = "standard-dark-back", .keys = KEY_Y},
-    {.name = "", .keys = KEY_Y},
-    {.name = "standard-large", .keys = KEY_A},
-    {.name = "standard-large-panned", .circleY = -150},
-    {.name = "", .keys = KEY_B},
+    {.name = "standard-back", .keys = KEY_A},
+    {.name = "standard-dark-back", .keys = KEY_A},
+    {.name = "standard-front", .keys = KEY_A},
     {.name = "standard-next-page", .x = 206, .y = 228},
     {.name = "standard-page-wrapped", .keys = KEY_L},
     {.name = "", .keys = KEY_L},

@@ -35,8 +35,6 @@ static struct {
     Scroll scroll;
     float cardW, cardH;
     int side; // 0 is the front, n the nth card of the group's back
-    bool large;
-    float panY; // of the large card; 0 at the top, negative further down
     float textY, textHidden; // how far the details are scrolled, and can be
     bool filtering;
 } s;
@@ -44,7 +42,6 @@ static struct {
 static void resetCard(void)
 {
     s.side = 0;
-    s.panY = 0;
     s.textY = 0;
 }
 
@@ -54,7 +51,6 @@ static void find(void)
     s.shownCount = searchCards(&s.search, &s.filters, g_settings.hideReprints, s.shown);
     s.selected = 0;
     s.scroll = (Scroll){0};
-    s.large = false;
     resetCard();
 }
 
@@ -195,12 +191,6 @@ static void openFilters(void)
     filterOpen(s.game, &s.filters);
 }
 
-static void zoom(void)
-{
-    s.large = !s.large && s.shownCount;
-    s.panY = 0;
-}
-
 // Returns false to go back to the main menu.
 static bool tap(int x, int y)
 {
@@ -216,11 +206,7 @@ static bool tap(int x, int y)
             turnPage(x < BOTTOM_W / 2 ? -1 : 1);
     } else {
         int row = (y - HEADER_H + s.scroll.position) / rowHeight();
-        int index = row * COLUMNS + x / COLUMN_W;
-        if (index == s.selected)
-            zoom();
-        else
-            selectCard(index);
+        selectCard(row * COLUMNS + x / COLUMN_W);
     }
     return true;
 }
@@ -243,11 +229,8 @@ bool explorerUpdate(const Input *input)
         return true;
     }
 
-    if (input->down & KEY_B) {
-        if (!s.large)
-            return false;
-        s.large = false;
-    }
+    if (input->down & KEY_B)
+        return false;
     if (input->down & KEY_X) {
         typeSearch();
         return true;
@@ -256,10 +239,8 @@ bool explorerUpdate(const Input *input)
         openFilters();
         return true;
     }
-    if (input->down & KEY_A)
-        zoom();
     const PackCard *card = selectedCard();
-    if ((input->down & KEY_Y) && card)
+    if ((input->down & KEY_A) && card)
         s.side = (s.side + 1) % sideCount(card);
 
     int before = s.selected;
@@ -278,12 +259,9 @@ bool explorerUpdate(const Input *input)
     else if (input->repeat & KEY_L)
         turnPage(-1);
 
-    // The Circle Pad moves what is on the top screen.
+    // The Circle Pad scrolls the details.
     float stick = abs(input->circle.dy) > 20 ? input->circle.dy / 20.0f : 0;
-    if (s.large)
-        s.panY += stick;
-    else
-        s.textY = fmaxf(0, fminf(s.textHidden, s.textY - stick));
+    s.textY = fmaxf(0, fminf(s.textHidden, s.textY - stick));
 
     if (scrollTouch(&s.scroll, input, scrollMaximum()))
         return tap(s.scroll.startX, s.scroll.startY);
@@ -291,23 +269,6 @@ bool explorerUpdate(const Input *input)
 }
 
 // --- Top screen ---
-
-static void drawLarge(u32 image)
-{
-    const Game *game = s.game;
-    float scale = fminf(384 / game->cardWidth, 512 / game->cardHeight);
-    // One texture pixel per screen pixel
-    scale = fminf(scale, game->cardWidth > game->cardHeight ? 512 / game->cardWidth : 256 / game->cardWidth);
-    float width = roundf(game->cardWidth * scale), height = roundf(game->cardHeight * scale);
-    float x = floorf((TOP_W - width) / 2), y = floorf((SCREEN_H - height) / 2);
-    if (height > SCREEN_H - 8) {
-        // Starts at the top of the card; pushing the stick down moves on to the rest.
-        s.panY = fminf(0, fmaxf(SCREEN_H - 8 - height, s.panY));
-        y = floorf(4 + s.panY);
-    }
-    if (!drawImage(image, IMAGE_ZOOM, x, y, width, height) && !drawImage(image, IMAGE_THUMB, x, y, width, height))
-        C2D_DrawRectSolid(x, y, 0.5f, width, height, CLR_MAROON_DARK);
-}
 
 static float drawLine(const char *label, const char *value, float x, float y, float width)
 {
@@ -341,7 +302,7 @@ static void drawDetails(const PackCard *card, const char *backName, float x)
         C2D_DrawRectSolid(TOP_W - 3, (HINTS_Y - bar) * s.textY / s.textHidden, 0.5f, 3, bar, CLR_GOLD_DARK);
     }
     C2D_DrawRectSolid(x, HINTS_Y, 0.5f, width, 1, CLR_GOLD_DARK);
-    drawText("A: zoom   Y: turn over\nX: search   START: filter", x, HINTS_Y + 5, 0.42f, CLR_GOLD_DARK, 0);
+    drawText("A: turn over\nX: search   START: filter", x, HINTS_Y + 5, 0.42f, CLR_GOLD_DARK, 0);
 }
 
 void explorerDrawTop(void)
@@ -359,10 +320,6 @@ void explorerDrawTop(void)
     }
     const char *backName;
     u32 image = sideImage(card, &backName);
-    if (s.large) {
-        drawLarge(image);
-        return;
-    }
     float scale = fminf(232 / s.game->cardWidth, 232 / s.game->cardHeight);
     float width = roundf(s.game->cardWidth * scale), height = roundf(s.game->cardHeight * scale);
     float y = floorf((SCREEN_H - height) / 2);
