@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 //
-// Tests table.c on a PC with real packs:
-//   cc -std=c11 -Wall -Wextra -fsanitize=address,undefined -o table_test
-//       app/tests/table_test.c app/source/table.c app/source/pack.c -lm
+// Tests table.c and save.c on a PC with real packs:
+//   cc -std=c11 -Wall -Wextra -o table_test app/tests/table_test.c app/source/{table,save,pack}.c -lm
 //   ./table_test packs/*.cgspack
 // Without packs it uses only made-up decks.
 
-#include "../source/table.h"
+#include "../source/save.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -119,10 +118,95 @@ static void testShuffle(void)
     checkTable(&s_table);
 }
 
+static void testItems(void)
+{
+    tableClear(&s_table, &s_layout, 3);
+    int seen[7] = {0};
+    CHECK(tableAddItem(&s_table, 6, 6, 0, 0) == 0);
+    for (int i = 0; i < 6000; i++) {
+        tableRoll(&s_table, 0);
+        CHECK(s_table.items[0].value >= 1 && s_table.items[0].value <= 6);
+        seen[s_table.items[0].value]++;
+    }
+    for (int i = 1; i <= 6; i++)
+        CHECK(seen[i] > 850 && seen[i] < 1150);
+    CHECK(tableAddItem(&s_table, 0, 20, 100, -100) == 1);
+    CHECK(s_table.items[1].x == 18 && s_table.items[1].y == -18);
+    tableCount(&s_table, 1, -5);
+    CHECK(s_table.items[1].value == 15);
+    tableCount(&s_table, 1, 100000);
+    CHECK(s_table.items[1].value == TABLE_MAX_COUNTER);
+    tableRemoveItem(&s_table, 0);
+    CHECK(s_table.itemCount == 1 && s_table.items[0].value == TABLE_MAX_COUNTER);
+    while (s_table.itemCount < TABLE_MAX_ITEMS)
+        tableAddItem(&s_table, 20, 1, 0, 0);
+    CHECK(tableAddItem(&s_table, 6, 1, 0, 0) == -1);
+}
+
+static uint32_t fnv(const uint8_t *data, size_t length)
+{
+    uint32_t hash = 2166136261u;
+    for (size_t i = 0; i < length; i++)
+        hash = (hash ^ data[i]) * 16777619u;
+    return hash;
+}
+
+// Saves and restores the current table, then tries damaged copies of the saved data.
+static void testSave(const Pack *pack)
+{
+    static Table copy;
+    static uint8_t data[SAVE_MAX_SIZE], again[SAVE_MAX_SIZE], bad[SAVE_MAX_SIZE];
+    SaveView view = {PACK_NONE, 1.5f, -2}, restored;
+    tableAddItem(&s_table, 6, 3, 1, 2);
+    tableAddItem(&s_table, 0, -7, 3, 4);
+    size_t length = saveEncode(&s_table, &view, pack, data);
+    CHECK(length <= SAVE_MAX_SIZE);
+
+    remove("table_test.tmp");
+    CHECK(!saveExists("table_test.tmp"));
+    CHECK(saveWrite("table_test.tmp", data, length) && saveWrite("table_test.tmp", data, length));
+    tableClear(&copy, &s_layout, 0);
+    CHECK(saveRead("table_test.tmp", &copy, &restored, pack, again));
+    checkTable(&copy);
+    CHECK(restored.deck == PACK_NONE && restored.viewX == 1.5f && restored.viewY == -2);
+    CHECK(saveEncode(&copy, &restored, pack, again) == length && memcmp(data, again, length) == 0);
+
+    // As if the power went out just before the new file was renamed.
+    CHECK(rename("table_test.tmp", "table_test.tmp.new") == 0);
+    tableClear(&copy, &s_layout, 0);
+    CHECK(saveRead("table_test.tmp", &copy, &restored, pack, again));
+    remove("table_test.tmp.new");
+
+    Pack other = *pack;
+    other.hash[5] ^= 1;
+    tableClear(&copy, &s_layout, 0);
+    CHECK(!saveDecode(&copy, &restored, &other, data, length));
+
+    for (int i = 0; i < 20000; i++) {
+        memcpy(bad, data, length);
+        size_t cut = i % 10 ? length : rand() % length;
+        for (int n = rand() % 3; n >= 0; n--)
+            bad[12 + rand() % (length - 12)] = rand() % 3 ? rand() : 0xFF;
+        // Usually with a correct checksum, to get to the checks behind it.
+        if (cut > 12 && i % 4) {
+            uint32_t sum = fnv(bad + 12, cut - 12);
+            for (int b = 0; b < 4; b++)
+                bad[8 + b] = sum >> (8 * b);
+        }
+        tableClear(&copy, &s_layout, 0);
+        if (saveDecode(&copy, &restored, pack, bad, cut))
+            checkTable(&copy);
+    }
+}
+
 static void playAtRandom(const Pack *pack)
 {
     for (uint32_t deck = 0; deck < pack->deckCount; deck++) {
         tableClear(&s_table, &s_layout, deck);
+        if (tableDeckSize(pack, deck) == 0) {
+            CHECK(tableAddDeck(&s_table, pack, deck, 0, 0) == -1);
+            continue;
+        }
         CHECK(tableAddDeck(&s_table, pack, deck, 0, 0) == 0);
         tableShuffle(&s_table, 0);
         for (int i = 0; i < 20000; i++) {
@@ -152,6 +236,7 @@ static void playAtRandom(const Pack *pack)
             }
             checkTable(&s_table);
         }
+        testSave(pack);
         printf("%s: %d cards, ok\n", packString(pack, pack->decks[deck].name), s_table.cardCount);
     }
 }
@@ -160,6 +245,7 @@ int main(int argc, char **argv)
 {
     testRules();
     testShuffle();
+    testItems();
     for (int i = 1; i < argc; i++) {
         Pack pack;
         const char *error = packOpen(&pack, argv[i]);

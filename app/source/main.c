@@ -19,6 +19,11 @@
 #include <sys/stat.h>
 
 #define PACK_DIR "sdmc:/cgs-3ds"
+#ifdef SELFTEST
+#define SAVE_DIR PACK_DIR "/selftest" // away from real games
+#else
+#define SAVE_DIR PACK_DIR "/saves"
+#endif
 #define MAX_PACKS 64
 #define MAX_PATH 256
 
@@ -26,14 +31,6 @@
 #define COLUMNS 4
 #define COLUMN_W (BOTTOM_W / COLUMNS)
 #define GAP 8
-#define TAP_DISTANCE 6
-
-// Vertical scrolling by touch, with momentum.
-typedef struct {
-    float position, velocity;
-    int startX, startY, lastY;
-    bool touching, dragging;
-} Scroll;
 
 typedef struct {
     bool quit, stats;
@@ -57,56 +54,6 @@ typedef struct {
 } App;
 
 static App s_app;
-// --- Scrolling ---
-
-// Returns true when the touch ends as a tap.
-static bool scrollTouch(Scroll *scroll, const Input *input, float maximum)
-{
-    bool tapped = false;
-    if (input->down & KEY_TOUCH) {
-        scroll->touching = true;
-        scroll->dragging = false;
-        scroll->velocity = 0;
-        scroll->startX = input->touch.px;
-        scroll->startY = scroll->lastY = input->touch.py;
-    } else if (scroll->touching && (input->held & KEY_TOUCH)) {
-        int y = input->touch.py;
-        if (abs(y - scroll->startY) > TAP_DISTANCE)
-            scroll->dragging = true;
-        if (scroll->dragging) {
-            float moved = scroll->lastY - y;
-            scroll->position += moved;
-            scroll->velocity = scroll->velocity * 0.5f + moved * 0.5f;
-            scroll->lastY = y;
-        }
-    } else if (scroll->touching) {
-        scroll->touching = false;
-        tapped = !scroll->dragging;
-    } else {
-        scroll->position += scroll->velocity;
-        scroll->velocity *= 0.95f;
-        if (fabsf(scroll->velocity) < 0.2f)
-            scroll->velocity = 0;
-    }
-
-    if (maximum < 0)
-        maximum = 0;
-    if (scroll->position < 0 || scroll->position > maximum) {
-        scroll->position = scroll->position < 0 ? 0 : maximum;
-        scroll->velocity = 0;
-    }
-    return tapped;
-}
-
-static void scrollShow(Scroll *scroll, float top, float height, float viewHeight)
-{
-    scroll->velocity = 0;
-    if (scroll->position > top)
-        scroll->position = top;
-    if (scroll->position < top + height - viewHeight)
-        scroll->position = top + height - viewHeight;
-}
-
 // --- Game list ---
 
 static int compareNames(const void *a, const void *b)
@@ -118,6 +65,7 @@ static void findPacks(App *app)
 {
     app->packCount = 0;
     mkdir(PACK_DIR, 0777);
+    mkdir(SAVE_DIR, 0777);
     DIR *directory = opendir(PACK_DIR);
     if (!directory) {
         snprintf(app->message, sizeof app->message, "The SD card cannot be read");
@@ -190,7 +138,9 @@ static void openGame(App *app, bool play)
             error = "Not enough memory";
         }
     }
-    if (!error && play && (error = playStart(&app->game))) {
+    char save[MAX_PATH];
+    snprintf(save, sizeof save, SAVE_DIR "/%.200s.save", app->packs[app->packSelected]);
+    if (!error && play && (error = playStart(&app->game, save))) {
         free(app->shown);
         app->shown = NULL;
         gameClose(&app->game);
@@ -214,6 +164,8 @@ static void closeGame(App *app)
 {
     if (!app->open)
         return;
+    if (app->playing)
+        playSave(); // does nothing if it was saved already
     imagesSetPack(NULL);
     gameClose(&app->game);
     free(app->shown);

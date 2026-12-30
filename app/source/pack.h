@@ -46,6 +46,7 @@ typedef struct {
 
 typedef struct {
     FILE *file;
+    uint8_t hash[32]; // identifies the content
     const char *meta; // JSON, not NUL-terminated
     uint32_t metaLength;
     const char *strings;

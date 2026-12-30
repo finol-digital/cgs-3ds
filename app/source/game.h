@@ -22,6 +22,7 @@ typedef struct {
     float rotation;                          // degrees that turning a card adds
     bool rotateByDefault;                    // double tap rotates a card, instead of flipping it
     int startHand;                           // cards
+    int startPoints;
     int startDeckCount;
     uint32_t startDecks[GAME_MAX_START_DECKS]; // decks of the pack
 } Game;
