@@ -10,7 +10,9 @@
 #include "game.h"
 #include "images.h"
 #include "input.h"
+#include "lobby.h"
 #include "menu.h"
+#include "online.h"
 #include "play.h"
 #include "save.h"
 #include "settings.h"
@@ -35,6 +37,7 @@ typedef struct {
     bool stats;
     bool open; // whether a game is
     Screen screen; // of the open game
+    bool lobby;    // the Multiplayer menu is open, or was when the game started
     bool managing; // the games, over the main menu or the Cards Explorer
     char decks[MENU_PATH]; // folder of the open game's decks
     Game game;
@@ -53,25 +56,32 @@ static void decksPath(int game, char path[MENU_PATH])
     snprintf(path, MENU_PATH, DECKS_DIR "/%.200s", menuFile(game));
 }
 
-static void openGame(App *app, Screen screen)
+// Returns NULL, or a message saying why it cannot be opened.
+static const char *openGame(App *app, Screen screen)
 {
     char path[MENU_PATH], save[MENU_PATH];
     gamePaths(menuSelected(), path, save);
     decksPath(menuSelected(), app->decks);
     const char *error = gameOpen(&app->game, path, settingsLanguage());
     if (!error) {
-        error = screen == TABLE    ? playStart(&app->game, save, app->decks)
-                : screen == EDITOR ? editorOpen(&app->game, app->decks)
-                                   : explorerOpen(&app->game);
-        if (error)
+        if (app->lobby && !onlineClient())
+            error = onlineHost(&app->game);
+        if (!error)
+            error = screen == TABLE    ? playStart(&app->game, save, app->decks)
+                    : screen == EDITOR ? editorOpen(&app->game, app->decks)
+                                       : explorerOpen(&app->game);
+        if (error) {
+            onlineLeave();
             gameClose(&app->game);
+        }
     }
     menuSetMessage(error ? error : "");
     if (error)
-        return;
+        return error;
     app->open = true;
     app->screen = screen;
     imagesSetPack(&app->game.pack);
+    return NULL;
 }
 
 static void closeGame(App *app)
@@ -85,6 +95,7 @@ static void closeGame(App *app)
     else
         explorerClose();
     menuLoadImages(); // stops using the pack
+    onlineLeave();    // which may be hosted with it
     gameClose(&app->game);
     app->open = false;
 }
@@ -154,6 +165,52 @@ static void updateGames(App *app, const Input *input)
     }
 }
 
+// --- Multiplayer ---
+
+static void enterLobby(App *app)
+{
+    app->lobby = true;
+    lobbyOpen("");
+}
+
+static void leaveLobby(App *app)
+{
+    app->lobby = false;
+    lobbyClose();
+    networkClose();
+}
+
+static void updateLobby(App *app, const Input *input)
+{
+    LobbyResult result = lobbyUpdate(input);
+    if (result == LOBBY_OPEN)
+        return;
+    if (result == LOBBY_CLOSED) {
+        leaveLobby(app);
+        return;
+    }
+    if (result == LOBBY_JOIN)
+        menuSelect(menuFind(onlineClient()->gameId));
+    lobbyClose();
+    const char *error = openGame(app, TABLE);
+    menuSetMessage("");
+    if (error) {
+        onlineLeave();
+        lobbyOpen(error);
+    }
+}
+
+// Back to the Multiplayer menu, which tells why the game has ended if the player did not leave.
+static void leaveTable(App *app)
+{
+    char message[sizeof onlineClient()->message] = "";
+    if (onlineClient())
+        snprintf(message, sizeof message, "%s", onlineClient()->message);
+    closeGame(app);
+    if (app->lobby)
+        lobbyOpen(message);
+}
+
 // --- Statistics ---
 
 typedef struct {
@@ -203,7 +260,7 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
             updateGames(app, &input);
         } else if (app->open && app->screen == TABLE) {
             if (!playUpdate(&input))
-                closeGame(app);
+                leaveTable(app);
         } else if (app->open && app->screen == EDITOR) {
             if (!editorUpdate(&input))
                 closeGame(app);
@@ -213,10 +270,14 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
                 manageGames(app);
             else if (result == EXPLORER_CLOSED)
                 closeGame(app);
+        } else if (app->lobby) {
+            updateLobby(app, &input);
         } else {
             MenuChoice choice = menuUpdate(&input);
             if (choice == MENU_GAMES)
                 manageGames(app);
+            else if (choice == MENU_MULTIPLAYER)
+                enterLobby(app);
             else if (choice != MENU_NONE)
                 openGame(app, choice == MENU_PLAY ? TABLE : choice == MENU_EDIT ? EDITOR : EXPLORER);
         }
@@ -236,6 +297,8 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
             editorDrawTop();
         else if (app->open)
             explorerDrawTop();
+        else if (app->lobby)
+            lobbyDrawTop();
         else
             menuDrawTop();
         if (app->stats) {
@@ -253,6 +316,8 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
             editorDrawBottom();
         else if (app->open)
             explorerDrawBottom();
+        else if (app->lobby)
+            lobbyDrawBottom();
         else
             menuDrawBottom();
         C3D_FrameEnd(0);
@@ -260,6 +325,7 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
             break;
     }
     closeGame(app);
+    leaveLobby(app);
 }
 
 int main(void)

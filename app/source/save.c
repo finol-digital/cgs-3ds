@@ -273,6 +273,7 @@ bool saveDecode(Table *table, SaveView *view, const Pack *pack, const uint8_t *d
                 version > 1 ? getInt(&r, 2, 0, table->cardCount) : firstHand);
     for (int i = 0; i < table->itemCount && !r.failed; i++) {
         TableItem *item = &table->items[i];
+        item->id = ++table->nextId;
         item->x = getFloat(&r, limitX);
         item->y = getFloat(&r, limitY);
         item->sides = getInt(&r, 2, 0, TABLE_MAX_SIDES);

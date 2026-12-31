@@ -118,7 +118,69 @@ typedef struct {
     bool hold; // take the screenshot before the touch ends
 } Step;
 
-#ifndef SELFTEST_TABLE
+#ifdef SELFTEST_ONLINE
+
+// First with tests/online_peer.c as the host on port 17778, then with another one that joins. The delays between
+// steps are too short for all of what the peer does, so some just wait.
+#define WAIT {.name = ""}, {.name = ""}
+static const Step s_script[] = {
+    {.name = "", .keys = KEY_LEFT},
+    {.name = "", .keys = KEY_B},
+    {.name = "", .keys = KEY_UP},
+    {.name = "lobby-name", .keys = KEY_A, .text = "Tester"},
+    WAIT,
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "lobby-no-address", .keys = KEY_A, .text = "nowhere"},
+    {.name = "", .keys = KEY_UP},
+    {.name = "join-asks-hand", .keys = KEY_A},
+    {.name = "join-dealt", .keys = KEY_A},
+    {.name = "join-players", .x = 300, .y = 60},
+    {.name = "join-1"},
+    {.name = "join-2"},
+    {.name = "join-3"},
+    {.name = "join-dragging", .x = 180, .y = 212, .dragX = -110, .dragY = -60, .hold = true},
+    {.name = "join-dragged"},
+    WAIT,
+    {.name = "join-4"},
+    {.name = "", .keys = KEY_START},
+    {.name = "join-leave-asks", .x = 230, .y = 42},
+    {.name = "join-left", .keys = KEY_A},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "", .keys = KEY_A, .text = "127.0.0.1:17778"},
+    {.name = "join-by-address"},
+    {.name = "", .keys = KEY_B},
+    {.name = "", .keys = KEY_START},
+    {.name = "", .x = 230, .y = 42},
+    {.name = "", .keys = KEY_A},
+    {.name = "host-asks", .keys = KEY_A},
+    {.name = "host-loaded", .keys = KEY_A},
+    {.name = "host-dealt", .keys = KEY_A},
+    {.name = "host-players", .x = 300, .y = 60},
+    {.name = "host-1"},
+    {.name = "host-2"},
+    {.name = "host-3"},
+    {.name = "host-4"},
+    {.name = "host-5"},
+    {.name = "host-6"},
+    {.name = "host-7"},
+    {.name = "host-8"},
+    {.name = "host-9"},
+    {.name = "", .keys = KEY_START},
+    {.name = "host-restart-asks", .x = 230, .y = 216},
+    {.name = "host-restarted", .keys = KEY_A},
+    {.name = "", .keys = KEY_A},
+    {.name = "", .keys = KEY_A},
+    {.name = "host-again"},
+    {.name = "", .keys = KEY_START},
+    {.name = "host-leave-asks", .x = 230, .y = 42},
+    {.name = "host-left", .keys = KEY_A},
+    {.name = "menu", .keys = KEY_B},
+};
+
+#elif !defined(SELFTEST_TABLE)
 
 static const Step s_script[] = {
     {.name = "menu"},
@@ -228,8 +290,10 @@ static const Step s_script[] = {
     {.name = "", .keys = KEY_A},
     {.name = "", .x = 20, .y = 16}, // the back button
 
-    {.name = "menu-multiplayer", .keys = KEY_B}, // does nothing
-    {.name = "menu-multiplayer-tapped", .x = 240, .y = 198},
+    {.name = "lobby", .keys = KEY_B},
+    {.name = "", .keys = KEY_B},
+    {.name = "lobby-tapped", .x = 240, .y = 198},
+    {.name = "menu-after-lobby", .keys = KEY_B},
     {.name = "editor-load", .keys = KEY_X},
     {.name = "editor-empty", .keys = KEY_B},
     {.name = "editor-added", .keys = KEY_A},

@@ -256,7 +256,7 @@ static void testSetup(void)
     static Setup setup;
     Search search;
     Game game = s_game;
-    const SetupArea area = {-8, -6, 8, 6};
+    const SetupArea area = {.left = -8, .top = -6, .right = 8, .bottom = 6};
     game.cardWidth = 2.5f;
     game.cardHeight = 3.5f;
     game.matWidth = game.matHeight = 36;
@@ -315,6 +315,30 @@ static void testSetup(void)
     CHECK(setupDeck(&setup, &table, &game, &search, &s_deck, area));
     CHECK(stackOf(&table, &setup, 0)->x == 0 && stackOf(&table, &setup, 1)->x == 1);
     CHECK(stackOf(&table, &setup, 2)->x > 2 && strcmp(stackName(&table, &setup, 0), "Library") == 0);
+
+    // In multiplayer, each player has a block, whoever loads first. Decks face the player.
+    game.positionCount = 6;
+    SetupArea seat = area;
+    seat.seat = 2;
+    seat.rotation = 180;
+    tableClear(&table, &layout, 1);
+    CHECK(setupDeck(&setup, &table, &game, &search, &s_deck, seat));
+    for (int i = 0; i < 3; i++)
+        CHECK(stackOf(&table, &setup, i)->x == 3 + i && stackOf(&table, &setup, i)->rotation == 180);
+    CHECK(setup.playCount == 2); // the ace is for the second player
+    CHECK(setupDeck(&setup, &table, &game, &search, &s_deck, seat) && stackOf(&table, &setup, 0)->x != 3);
+    // Without positions, extra cards go to the right as the player sees it.
+    game.positionCount = 0;
+    tableClear(&table, &layout, 1);
+    CHECK(setupDeck(&setup, &table, &game, &search, &s_deck, (SetupArea){-3, -6, 8, 6, 2, 180}));
+    CHECK(stackOf(&table, &setup, 1)->x < stackOf(&table, &setup, 0)->x);
+    // Who shares a deck gets the cards for the own seat from it.
+    setupShared(&setup, &table, &game, &search, tableFind(&table, setup.stacks[0]), 1);
+    CHECK(setup.playCount == 0);
+    setupShared(&setup, &table, &game, &search, tableDeck(&table), 2);
+    CHECK(setup.playCount == 1);
+    setupPlay(&setup, &table);
+    CHECK(table.stacks[tableDeck(&table)].count == 9);
 
     s_deck.count = 0;
     CHECK(!setupDeck(&setup, &table, &game, &search, &s_deck, area));

@@ -89,6 +89,7 @@ const char *gameReadCover(GameCover *cover, const char *path, const char *langua
     json_t *meta = parseMeta(&pack);
     if (meta) {
         copyText(cover->name, coverName(meta, language));
+        textCopy(cover->id, sizeof cover->id, text(meta, "id"), strlen(text(meta, "id")));
         readCardSize(meta, &cover->cardWidth, &cover->cardHeight);
         uint32_t back = metaImage(&pack, meta, "cardBack"), banner = metaImage(&pack, meta, "banner");
         cover->hasCardBack = back != PACK_NONE;
@@ -229,8 +230,17 @@ static void readTable(Game *game, const json_t *meta)
     json_int_t points = json_integer_value(json_object_get(meta, "gameStartPointsCount"));
     game->startPoints = points > 0 && points < 10000 ? points : 0;
 
+    const char *sharing = text(meta, "deckSharePreference");
+    game->sharing = strcmp(sharing, "ask") == 0 ? DECK_ASKED : strcmp(sharing, "individual") == 0 ? DECK_INDIVIDUAL
+                                                                                                    : DECK_SHARED;
+
     size_t i;
     json_t *json;
+    json_array_foreach(json_object_get(meta, "gamePlayPlayerRotations"), i, json) {
+        double value = json_number_value(json);
+        if (game->seatCount < GAME_MAX_SEATS)
+            game->seatRotations[game->seatCount++] = value > -100000 && value < 100000 ? -fmodf(value, 360) : 0;
+    }
     json_array_foreach(json_object_get(meta, "gamePlayDeckPositions"), i, json) {
         if (game->positionCount == GAME_MAX_POSITIONS)
             break;

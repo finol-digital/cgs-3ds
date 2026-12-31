@@ -147,7 +147,7 @@ static void drawStack(int index, bool selected)
     const TableCard *top = &table->cards[stack->top];
     float width = roundf(table->layout.cardWidth * g_play.scale), height = roundf(table->layout.cardHeight * g_play.scale);
     float x, y, rotation = stack->rotation + g_play.angle, reach = (width + height) / 2 + 8;
-    playToScreen(stack->x, stack->y, &x, &y);
+    playStackOnScreen(stack, &x, &y);
     // Whole pixels, so that cards look sharp and do not shimmer.
     x = floorf(x - width / 2) + width / 2;
     y = floorf(y - height / 2) + height / 2;
@@ -181,7 +181,7 @@ static void drawNames(void)
         if (!*name || stack->count < 2 || (g_play.dragging && i == table->stackCount - 1))
             continue;
         float x, y, size = fmaxf(0.32f, fminf(0.38f, room / textWidth(name, 1)));
-        playToScreen(stack->x, stack->y, &x, &y);
+        playStackOnScreen(stack, &x, &y);
         float width = fminf(room, textWidth(name, size));
         y -= fmaxf(0, height - 8);
         if (y < BAR_H - height || y > playTableBottom() + height || x < -room || x > BOTTOM_W + room)
@@ -197,13 +197,13 @@ static void drawItem(int index)
     const u32 colors[TABLE_COLORS] = {COLOR(0xFA, 0xFA, 0xFA), COLOR(0xC6, 0x28, 0x28), COLOR(0x2E, 0x7D, 0x32),
                                              COLOR(0x15, 0x65, 0xC0), COLOR(0x75, 0x75, 0x75)};
     const TableItem *item = &table->items[index];
-    bool selected = g_play.selected.place == ITEM && (int)g_play.selected.index == index;
+    bool selected = playSelectedItem() == index;
     float x, y, size = playItemSize(), half = roundf(size / 2);
-    playToScreen(item->x, item->y, &x, &y);
+    playItemOnScreen(item, &x, &y);
     x = floorf(x);
     y = floorf(y);
     int value = item->value;
-    if (item->sides && g_play.rollFrames > 0 && (g_play.rolling >> index & 1))
+    if (item->sides && playIsRolling(item->id))
         value = 1 + (g_play.rollFrames / 4 * 7 + item->value) % item->sides;
     u32 border = selected ? CLR_SELECTED : CLR_EDGE, color = colors[item->color];
     u32 ink = item->color == TABLE_WHITE ? COLOR(0, 0, 0) : CLR_TEXT;
@@ -403,6 +403,7 @@ void playDrawTable(void)
     drawNames();
     for (int i = 0; i < table->itemCount; i++)
         drawItem(i);
+    playDrawHolders();
     if (g_play.holding && !g_play.dragging)
         drawTextCentered("Drag to move the whole stack", BOTTOM_W / 2, playTableBottom() - 10, 0.45f, CLR_SELECTED);
     if (!g_play.handHidden)
@@ -421,6 +422,10 @@ static void drawOverview(void)
     const Game *game = g_play.game;
     char text[96];
     float y = drawText(game->name, 20, 34, 0.7f, CLR_TEXT, TOP_W - 40) + 8;
+    if (g_play.client) {
+        playDrawPlayers(y);
+        return;
+    }
     snprintf(text, sizeof text, "%s: %d point%s", g_settings.playerName, table->points, table->points == 1 ? "" : "s");
     drawTextFit(text, 20, y + 10, 0.6f, CLR_SELECTED, TOP_W - 40);
     y += 26;
@@ -437,7 +442,7 @@ static void drawOverview(void)
 static void drawItemClose(const TableItem *item)
 {
     char text[32];
-    bool rolling = g_play.rollFrames > 0 && (g_play.rolling >> g_play.selected.index & 1);
+    bool rolling = playIsRolling(item->id);
     if (item->sides)
         snprintf(text, sizeof text, "Die with %d side%s", item->sides, item->sides == 1 ? "" : "s");
     else
@@ -454,8 +459,8 @@ void playDrawClose(void)
 {
     drawBackground(TOP_W, 0, SCREEN_H);
     TablePlace place;
-    if (g_play.selected.place == ITEM) {
-        drawItemClose(&table->items[g_play.selected.index]);
+    if (playSelectedItem() >= 0) {
+        drawItemClose(&table->items[playSelectedItem()]);
         return;
     }
     if (!playSelectedCard(&place)) {

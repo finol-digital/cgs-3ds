@@ -164,6 +164,16 @@ void menuSelect(int game)
     s_message[0] = '\0';
 }
 
+int menuFind(const char *id)
+{
+    for (int i = -1; i < s_count; i++) {
+        int game = i < 0 ? s_selected : i;
+        if (game < s_count && *id && strcmp(s_games[game].cover.id, id) == 0)
+            return game;
+    }
+    return -1;
+}
+
 const char *menuName(int game)
 {
     return s_games[game].cover.name;
@@ -202,7 +212,7 @@ static MenuChoice tap(int x, int y)
     if (y >= FOOTER_Y)
         return MENU_GAMES;
     if (y >= BUTTON_Y + ROW_H)
-        return x < BOTTOM_W / 2 ? MENU_BROWSE : MENU_NONE; // multiplayer is not available yet
+        return x < BOTTOM_W / 2 ? MENU_BROWSE : MENU_MULTIPLAYER;
     if (y >= BUTTON_Y)
         return x < BOTTOM_W / 2 ? MENU_EDIT : MENU_PLAY;
     if (abs(x - BOTTOM_W / 2) <= CARD_W / 2)
@@ -279,6 +289,8 @@ MenuChoice menuUpdate(const Input *input)
         choice = MENU_BROWSE;
     else if (input->down & KEY_X)
         choice = MENU_EDIT;
+    else if (input->down & KEY_B)
+        choice = MENU_MULTIPLAYER;
     if (choice != MENU_NONE)
         s_touch.active = false;
     return choice;
@@ -371,7 +383,7 @@ void menuDrawBottom(void)
     drawButton("X: Deck Editor", 2, BUTTON_Y, width, BUTTON_H, false);
     drawButton("A: Single-player", right, BUTTON_Y, width, BUTTON_H, false);
     drawButton("Y: Cards Explorer", 2, BUTTON_Y + ROW_H, width, BUTTON_H, false);
-    drawDisabledButton("B: Multiplayer", right, BUTTON_Y + ROW_H, width, BUTTON_H); // not available yet
+    drawButton("B: Multiplayer", right, BUTTON_Y + ROW_H, width, BUTTON_H, false);
     C2D_DrawRectangle(0, FOOTER_Y, 0.5f, BOTTOM_W, SCREEN_H - FOOTER_Y, CLR_GOLD, CLR_GOLD, CLR_GOLD_DARK,
                       CLR_GOLD_DARK);
     drawTextCentered(s_games[s_selected].cover.name, BOTTOM_W / 2, (FOOTER_Y + SCREEN_H) / 2, 0.55f, CLR_MAROON);

@@ -15,6 +15,7 @@
 #define GAME_MAX_BOARDS 32
 #define GAME_MAX_POSITIONS 64
 #define GAME_MAX_PLAY_CARDS 16
+#define GAME_MAX_SEATS 10
 #define GAME_QUERY 256
 
 typedef enum { PROPERTY_TEXT, PROPERTY_INTEGER, PROPERTY_BOOLEAN, PROPERTY_ENUM, PROPERTY_OBJECT } PropertyType;
@@ -43,6 +44,9 @@ typedef struct {
     uint32_t property;
     int source; // which one of the pack's metadata it is
 } GameExtra;
+
+// Whether players of a multiplayer game use the same deck.
+typedef enum { DECK_SHARED, DECK_ASKED, DECK_INDIVIDUAL } DeckSharing;
 
 // What a double tap does to a card on the table.
 typedef enum { ACTION_FLIP, ACTION_MOVE, ACTION_ROTATE, ACTION_TAP, ACTION_DISCARD } CardAction;
@@ -103,6 +107,9 @@ typedef struct {
     GameBoard boards[GAME_MAX_BOARDS];
     struct { float x, y; } positions[GAME_MAX_POSITIONS]; // where decks go, in the order they are loaded
     GamePlayCard playCards[GAME_MAX_PLAY_CARDS];
+    DeckSharing sharing;
+    int seatCount;
+    float seatRotations[GAME_MAX_SEATS]; // how far the view of each player is turned clockwise
     int startHand;                           // cards
     int startPoints;
     int startDeckCount;
@@ -111,6 +118,7 @@ typedef struct {
 
 // What the main menu shows of a game. Holds no open file or allocated memory.
 typedef struct {
+    char id[GAME_ID];
     char name[GAME_TEXT];
     float cardWidth, cardHeight; // inches
     bool hasCardBack, hasBanner;

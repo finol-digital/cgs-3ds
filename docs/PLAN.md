@@ -99,6 +99,9 @@ CTP is a small, documented, host-authoritative protocol for a shared table.
 It is written down as a spec with test vectors so C (3DS), C# (Unity CGS, XR)
 and JavaScript (web) implementations stay compatible.
 
+Version 1 is specified in [protocol/README.md](../protocol/README.md), and the 3DS app plays with it over LAN. What follows is
+the plan it came from; where they differ, the specification counts.
+
 - **Model:** the host holds the authoritative table state (game id and version,
   players, stacks/zones, cards with id, position, rotation, face and owner,
   counters, dice). Clients send intents (move, flip, shuffle, draw, roll, and so on).
@@ -129,7 +132,7 @@ and JavaScript (web) implementations stay compatible.
 | 1. Converter | `tools/converter` for the 3 built-in games, with unit tests against CGS's own copies | Packs for Standard Playing Cards, Mahjong, Dominoes; images are exact or close matches |
 | 2. Viewer | Load a pack, browse/search cards, zoomed view on top screen | 60 fps scrolling; memory stays within a fixed budget for all 3 games |
 | 3. Solo table | Play mat, zones, stacks, drag/flip/rotate, shuffle/draw, counters, dice, built-in decks | One full solo game of each built-in game playable |
-| 4. CTP spec | `protocol/` spec, test vectors, C reference library; LAN host/join between 3DS units (emulator plus hardware) | Two 3DS units play Standard Playing Cards over LAN and over UDS |
+| 4. CTP spec | `protocol/` spec, test vectors, C reference library; LAN host/join between 3DS units (emulator plus hardware) | Two 3DS units play Standard Playing Cards over LAN and over UDS. *Done over LAN, tested in an emulator with a player on a PC; two consoles and UDS are open* |
 | 5. Unity bridge | CGS repo: CTP host bridge (separate OpenSpec change there) | A 3DS joins a desktop-hosted CGS LAN room and both sides see the same state |
 | 6. Internet relay | Cloudflare WebSocket relay; 3DS and CGS support | 3DS ↔ desktop/mobile/web play over the Internet |
 | 7. Ecosystem | Converter for all games, CI-generated pack catalog, on-device download, deck import | Most catalog games playable; documented limits for very large games |
@@ -137,8 +140,6 @@ and JavaScript (web) implementations stay compatible.
 
 ## Open questions
 
-- CTP encoding (CBOR vs. custom binary) and how much game-rule logic runs on
-  the host vs. on each client.
 - Whether CTP should replace NGO in CGS/XR or exist next to it permanently.
 - Hosting and cost of the relay and of the pack catalog.
 - Size limits for very large games (e.g. Magic). Possible answers: partial packs by set, or downloading images on demand.

@@ -178,13 +178,15 @@ static void testStacks(void)
     CHECK(s_table.stackCount == 0 && s_table.cardCount == 2);
 
     // There are only so many names.
+    char last[8];
+    snprintf(last, sizeof last, "%d", TABLE_NAMES - 1);
     tableClear(&s_table, &s_layout, 1);
     for (int i = 0; i < TABLE_NAMES + 2; i++) {
         char name[8];
         snprintf(name, sizeof name, "%d", i);
         tableSetName(&s_table, tableAddCards(&s_table, list, 1, true, i, 0), name);
     }
-    CHECK(strcmp(tableName(&s_table, TABLE_NAMES - 1), "31") == 0 && !*tableName(&s_table, TABLE_NAMES));
+    CHECK(strcmp(tableName(&s_table, TABLE_NAMES - 1), last) == 0 && !*tableName(&s_table, TABLE_NAMES));
     tableDeleteStack(&s_table, 0);
     tableSetName(&s_table, TABLE_NAMES, "new");
     CHECK(strcmp(tableName(&s_table, TABLE_NAMES), "new") == 0 && strcmp(tableName(&s_table, 0), "1") == 0);

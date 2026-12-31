@@ -10,6 +10,7 @@
 #define TABLE_CARD_H 50
 #define HAND_MARGIN 5
 #define TAB_BUTTON_W 46
+#define ROLL_FRAMES 24
 
 Play g_play;
 
@@ -46,6 +47,20 @@ void playToTable(float screenX, float screenY, float *x, float *y)
     *y = g_play.viewY - dx * sine + dy * cosine;
 }
 
+void playStackOnScreen(const TableStack *stack, float *x, float *y)
+{
+    float tableX = stack->x, tableY = stack->y;
+    playGliding(stack->id, &tableX, &tableY);
+    playToScreen(tableX, tableY, x, y);
+}
+
+void playItemOnScreen(const TableItem *item, float *x, float *y)
+{
+    float tableX = item->x, tableY = item->y;
+    playGliding(item->id, &tableX, &tableY);
+    playToScreen(tableX, tableY, x, y);
+}
+
 // Half of the size of the box around what is visible, in inches.
 static void viewReach(float *x, float *y)
 {
@@ -77,6 +92,18 @@ void playSetZoom(float zoom, float angle)
     playMoveView(g_play.viewX, g_play.viewY);
 }
 
+void playResetView(void)
+{
+    const Game *game = g_play.game;
+    float x = 0, y = 0;
+    playSetZoom(1, g_play.seat > 0 && game->seatCount > 0 ? game->seatRotations[(g_play.seat - 1) % game->seatCount] : 0);
+    playMoveView(0, 0);
+    // With a deck for each player, start nearer to the own side. A shared one is rather in the middle.
+    if (g_play.seat > 0 && game->sharing != DECK_SHARED)
+        playToTable(BOTTOM_W / 2, middleY() + (playTableBottom() - middleY()) * 0.7f, &x, &y);
+    playMoveView(x, y);
+}
+
 void playShow(float x, float y)
 {
     float screenX, screenY, card = fmaxf(g_play.table.layout.cardWidth, g_play.table.layout.cardHeight) * g_play.scale / 2;
@@ -95,7 +122,8 @@ SetupArea playVisible(void)
 {
     float x, y;
     viewReach(&x, &y);
-    return (SetupArea){g_play.viewX - x, g_play.viewY - y, g_play.viewX + x, g_play.viewY + y};
+    return (SetupArea){g_play.viewX - x, g_play.viewY - y, g_play.viewX + x, g_play.viewY + y, g_play.seat,
+                       g_play.table.layout.facing};
 }
 
 Area playAreaAt(int x, int y)
@@ -242,11 +270,45 @@ int playItemAt(float x, float y)
     return -1;
 }
 
+void playRoll(u32 id)
+{
+    if (g_play.rollFrames == 0)
+        g_play.rollCount = 0;
+    g_play.rollFrames = ROLL_FRAMES;
+    if (!playIsRolling(id) && g_play.rollCount < TABLE_MAX_ITEMS)
+        g_play.rolling[g_play.rollCount++] = id;
+}
+
+bool playIsRolling(u32 id)
+{
+    for (int i = 0; g_play.rollFrames > 0 && i < g_play.rollCount; i++)
+        if (g_play.rolling[i] == id)
+            return true;
+    return false;
+}
+
 // --- Selection ---
 
 int playSelectedStack(void)
 {
     return g_play.selected.place == STACK ? tableFind(&g_play.table, g_play.selected.index) : -1;
+}
+
+int playSelectedItem(void)
+{
+    return g_play.selected.place == ITEM ? tableFindItem(&g_play.table, g_play.selected.index) : -1;
+}
+
+bool playIsThere(Selection selection)
+{
+    const Table *table = &g_play.table;
+    switch (selection.place) {
+    case STACK: return tableFind(table, selection.index) >= 0;
+    case ITEM: return tableFindItem(table, selection.index) >= 0;
+    case HAND: return (int)selection.index < hand()->count;
+    case VIEWED: return playViewed() >= 0 && (int)selection.index < table->stacks[playViewed()].count;
+    default: return true;
+    }
 }
 
 bool playSelectedCard(TablePlace *place)
@@ -290,7 +352,8 @@ static void centerOf(Selection selection, float *x, float *y)
         *x = playViewerX(selection.index) + g_play.handW / 2;
         *y = BAR_H + VIEWER_H / 2;
     } else if (selection.place == ITEM) {
-        playToScreen(table->items[selection.index].x, table->items[selection.index].y, x, y);
+        const TableItem *item = &table->items[tableFindItem(table, selection.index)];
+        playToScreen(item->x, item->y, x, y);
         *y = clamp(*y, -10000, playTableBottom() - 1);
     } else {
         const TableStack *stack = &table->stacks[tableFind(table, selection.index)];
@@ -326,7 +389,7 @@ void playSelectNext(int dx, int dy)
         centerOf(g_play.selected, &fromX, &fromY);
         for (int i = 0; i < stacks + items + held + viewed; i++) {
             Selection other = i < stacks                  ? (Selection){STACK, table->stacks[i].id}
-                              : i < stacks + items        ? (Selection){ITEM, i - stacks}
+                              : i < stacks + items        ? (Selection){ITEM, table->items[i - stacks].id}
                               : i < stacks + items + held ? (Selection){HAND, i - stacks - items}
                                                           : (Selection){VIEWED, i - stacks - items - held};
             if (!leadsTo(g_play.selected, other, dx != 0))
@@ -346,7 +409,8 @@ void playSelectNext(int dx, int dy)
 
     Selection now = g_play.selected;
     if (now.place == ITEM) {
-        playShow(table->items[now.index].x, table->items[now.index].y);
+        const TableItem *item = &table->items[playSelectedItem()];
+        playShow(item->x, item->y);
     } else if (now.place == STACK) {
         const TableStack *stack = &table->stacks[playSelectedStack()];
         playShow(stack->x, stack->y);

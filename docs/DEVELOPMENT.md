@@ -172,7 +172,7 @@ The main menu works like the one in CGS: the bottom screen has a carousel with t
 game, and the top screen shows the banner of the selected one. Swipe, tap a card at the side, or use
 **Left**/**Right** or **L**/**R** to select a game. **A**, **Single-player** or a tap on the middle
 card plays it, **X** opens the [Deck Editor](#deck-editor), and **Y** the [Cards Explorer](#cards-explorer).
-**B**, **Multiplayer**, is not available yet. **START** or the bar with the game's name opens Games
+**B** opens [Multiplayer](#multiplayer). **START** or the bar with the game's name opens Games
 Management. To exit, use the **HOME** button.
 
 Games Management lists the games, here and in the Cards Explorer. **A** switches to a game, **Y**
@@ -208,13 +208,34 @@ current hand. The top screen shows the selected card and what the buttons do. **
 
 Where decks go, extra decks, boards, the play mat and the grid follow the game's `cgs.json`. Differences from CGS:
 cards do not fly from place to place, the address of the rules is shown but not opened, the table has at most 1000 cards
-and 24 dice and counters, and the whole table is kept when you leave.
+and 64 dice and counters, and the whole table is kept when you leave.
 
 The game is saved when you leave, and whenever you pause for a moment, to `cgs-3ds/saves` on the SD
 card. Picking the game again continues it. A saved game only fits the exact pack it was played with:
 after converting a game again with changes, a new game starts.
 
 Packs converted before 2027 lack boards, `cardRotationIdentifier`, and translated names of zones and extra decks.
+
+### Multiplayer
+
+Up to 10 consoles in the same network can share a table. All need the app and the pack of the game, with the same cards.
+
+- **Host** starts a game with the one selected in the main menu. The others find it in their list and join, or enter the address
+  that the host's top screen shows while nothing is selected.
+- Everybody sees the table from their own side, and can move, turn, flip, shuffle or delete everything on it. A name is shown on
+  what somebody else is moving. If two do something with the same cards at once, the first one wins and the other's
+  change is undone.
+- Hands are private. With nothing selected, the top screen lists all players with their points and how many cards they hold.
+- As the game says (`deckSharePreference`), players use the deck of the host, are asked, or load their own.
+- **Restart** clears the table and hands of all players. A player who leaves takes the hand along, and the game ends when the host
+  leaves. It is not saved, and does not touch the saved game of Single-player.
+
+Multiplayer needs the console to stay awake, so closing the lid does not put it to sleep. While the host uses the keyboard or
+the HOME Menu, the others wait. After two minutes, they are disconnected.
+
+It uses TCP and UDP port 17777. Some routers keep devices in a Wi-Fi apart (often called client or AP isolation); then nobody can
+join. There are no rooms over the Internet yet, and CGS on other platforms uses Unity's network, which a 3DS cannot
+join. Both are later phases of [PLAN.md](PLAN.md). The protocol is described in [protocol/README.md](../protocol/README.md).
 
 ## Deck Editor
 
@@ -276,7 +297,7 @@ objects. Convert the game again to get them.
 
 - `app/tests/pack_test.c` tests the pack reader on the PC, including with damaged packs,
   `app/tests/table_test.c` the rules of the card table and saved games, `app/tests/search_test.c`
-  searching, and `app/tests/deck_test.c` reading and writing decks and setting up the table with them. The files say
+  searching, `app/tests/online_test.c` multiplayer, and `app/tests/deck_test.c` reading and writing decks and setting up the table with them. The files say
   how to run them.
 - `make -C app clean && make -C app SELFTEST=1` builds a version that plays a fixed script with the
   three built-in games, saves screenshots to `cgs-3ds/shot-*.ppm` on the SD card, then exits. Delete
@@ -284,4 +305,7 @@ objects. Convert the game again to get them.
   `make -C app clean` again afterwards.
 - `SELFTEST=table` instead tests the table with the made-up game in `app/tests/table-game`, which has zones, boards,
   extra decks and so on. Convert that folder like any other game, and have no other pack in the `cgs-3ds` folder.
+- `SELFTEST=online` tests multiplayer against `app/tests/online_peer.c`, a player for the PC. Run it twice: with `host 17778`, and with
+  `join` and the PC's address. It is also useful to try multiplayer with only one console. Azahar cannot broadcast, so it
+  only finds games on the same PC; enter the address for others.
 - **SELECT** in the app shows frame times, image load time and free memory.

@@ -149,10 +149,10 @@ int tableFind(const Table *table, uint32_t id)
 int tableDeck(const Table *table)
 {
     int deck = tableFind(table, table->deck);
-    for (int i = 0; i < table->stackCount && deck < 0; i++)
+    for (int i = 0; i < table->stackCount && deck < 0 && !table->layout.ownDeck; i++)
         if (table->stacks[i].count > 1)
             deck = i;
-    return deck < 0 && table->stackCount > 0 ? 0 : deck;
+    return deck < 0 && table->stackCount > 0 && !table->layout.ownDeck ? 0 : deck;
 }
 
 const char *tableName(const Table *table, int stack)
@@ -194,6 +194,7 @@ void tableShuffle(Table *table, int stack)
         order[i] = order[j];
         order[j] = swap;
     }
+    s->shuffles++;
     s->top = order[0];
     for (int i = 0; i < count; i++)
         table->cards[order[i]].below = i + 1 < count ? order[i + 1] : -1;
@@ -225,8 +226,8 @@ void tableRotate(Table *table, int stack, float degrees)
 
 void tableTap(Table *table, int stack, float degrees)
 {
-    float *rotation = &table->stacks[stack].rotation;
-    *rotation = fabsf(*rotation) < 1 ? fmodf(degrees, 360) : 0;
+    float *rotation = &table->stacks[stack].rotation, facing = table->layout.facing;
+    *rotation = fabsf(remainderf(*rotation - facing, 360)) < 1 ? fmodf(facing + degrees, 360) : facing;
 }
 
 // --- Moving cards ---
@@ -402,6 +403,41 @@ void tableDeleteStack(Table *table, int stack)
         tableDelete(table, (TablePlace){.index = stack});
 }
 
+// --- Whole stacks ---
+
+bool tableSetCards(Table *table, int stack, const TableCard *cards, int count)
+{
+    TableStack *s = &table->stacks[stack];
+    if (count <= 0 || count > TABLE_MAX_CARDS - table->cardCount + s->count)
+        return false;
+    while (s->top >= 0) {
+        int card = s->top;
+        s->top = table->cards[card].below;
+        forgetCard(table, card); // may also change where the top one is
+    }
+    s->top = table->cardCount;
+    s->count = count;
+    for (int i = 0; i < count; i++, table->cardCount++)
+        table->cards[table->cardCount] = (TableCard){
+            .card = cards[i].card, .below = i + 1 < count ? table->cardCount + 1 : -1, .faceUp = cards[i].faceUp};
+    return true;
+}
+
+bool tableAddStack(Table *table, const TableStack *stack, const TableCard *cards, int count)
+{
+    if (table->stackCount == TABLE_MAX_CARDS)
+        return false;
+    TableStack *added = &table->stacks[table->stackCount];
+    *added = *stack;
+    added->top = added->name = -1;
+    added->count = 0;
+    table->stackCount++;
+    if (tableSetCards(table, table->stackCount - 1, cards, count))
+        return true;
+    table->stackCount--;
+    return false;
+}
+
 // --- Moving stacks ---
 
 int tableRaise(Table *table, int stack)
@@ -411,6 +447,17 @@ int tableRaise(Table *table, int stack)
     raised.zone = -1;
     table->stacks[table->stackCount] = raised;
     return table->stackCount++;
+}
+
+void tablePutAbove(Table *table, int stack, int below)
+{
+    TableStack moved = table->stacks[stack];
+    int to = below < stack ? below + 1 : below;
+    if (to < stack)
+        memmove(&table->stacks[to + 1], &table->stacks[to], (stack - to) * sizeof *table->stacks);
+    else
+        memmove(&table->stacks[stack], &table->stacks[stack + 1], (to - stack) * sizeof *table->stacks);
+    table->stacks[to] = moved;
 }
 
 int tableSplitTop(Table *table, int stack)
@@ -534,13 +581,14 @@ static void reachOf(float width, float height, float rotation, float *x, float *
 static bool isFree(const Table *table, float x, float y)
 {
     const TableLayout *layout = &table->layout;
-    float width, height;
+    float width, height, ownWidth, ownHeight; // half of them
+    reachOf(layout->cardWidth, layout->cardHeight, layout->facing, &ownWidth, &ownHeight);
     const float slack = 0.01f; // for rounding
     for (int i = 0; i < table->stackCount; i++) {
         const TableStack *stack = &table->stacks[i];
         reachOf(layout->cardWidth, layout->cardHeight, stack->rotation, &width, &height);
-        if (fabsf(stack->x - x) < width + layout->cardWidth / 2 - slack &&
-            fabsf(stack->y - y) < height + layout->cardHeight / 2 - slack)
+        if (fabsf(stack->x - x) < width + ownWidth - slack &&
+            fabsf(stack->y - y) < height + ownHeight - slack)
             return false;
     }
     for (int i = 0; i < layout->zoneCount; i++) {
@@ -556,11 +604,13 @@ bool tableFindSpace(const Table *table, float left, float top, float right, floa
 {
     const TableLayout *layout = &table->layout;
     float stepX = layout->gridX > 0 ? layout->gridX : 0.5f, stepY = layout->gridY > 0 ? layout->gridY : 0.5f;
-    float limitX = (layout->matWidth - layout->cardWidth) / 2, limitY = (layout->matHeight - layout->cardHeight) / 2;
-    left = fmaxf(left + layout->cardWidth / 2, -limitX);
-    right = fminf(right - layout->cardWidth / 2, limitX);
-    top = fmaxf(top + layout->cardHeight / 2, -limitY);
-    bottom = fminf(bottom - layout->cardHeight / 2, limitY);
+    float width, height; // half of them
+    reachOf(layout->cardWidth, layout->cardHeight, layout->facing, &width, &height);
+    float limitX = layout->matWidth / 2 - width, limitY = layout->matHeight / 2 - height;
+    left = fmaxf(left + width, -limitX);
+    right = fminf(right - width, limitX);
+    top = fmaxf(top + height, -limitY);
+    bottom = fminf(bottom - height, limitY);
     for (*y = ceilf(top / stepY) * stepY; *y <= bottom; *y += stepY)
         for (*x = ceilf(left / stepX) * stepX; *x <= right; *x += stepX)
             if (isFree(table, *x, *y))
@@ -596,10 +646,18 @@ int tableAddItem(Table *table, int sides, int value, int color, float x, float y
 {
     if (table->itemCount == TABLE_MAX_ITEMS)
         return -1;
-    table->items[table->itemCount] = (TableItem){.sides = sides, .color = color};
+    table->items[table->itemCount] = (TableItem){.sides = sides, .color = color, .id = ++table->nextId};
     tableSetValue(table, table->itemCount, value);
     tableMoveItem(table, table->itemCount, x, y);
     return table->itemCount++;
+}
+
+int tableFindItem(const Table *table, uint32_t id)
+{
+    for (int i = 0; i < table->itemCount; i++)
+        if (table->items[i].id == id)
+            return i;
+    return -1;
 }
 
 void tableRemoveItem(Table *table, int item)
@@ -616,6 +674,7 @@ void tableMoveItem(Table *table, int item, float x, float y)
 
 void tableRoll(Table *table, int item)
 {
+    table->items[item].rolls++;
     table->items[item].value = randomBelow(table, table->items[item].sides) + 1;
 }
 

@@ -7,7 +7,7 @@
 #   make run      send the .3dsx to a console running the Homebrew Launcher (3dslink)
 #   make clean    remove build output
 # SELFTEST=1 builds a scripted demo that saves screenshots (run `make clean` before and after), SELFTEST=table
-# another one for the table.
+# another one for the table, SELFTEST=online for multiplayer.
 #
 # Compiles with devkitPro if DEVKITARM is set, otherwise in the devkitpro/devkitarm Docker image.
 
@@ -58,7 +58,7 @@ include $(DEVKITARM)/3ds_rules
 ARCH     := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 CFLAGS   := -g -O2 -Wall -Wextra -mword-relocations -ffunction-sections $(ARCH) \
             -D__3DS__ -I$(BUILD) $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) -I$(CTRULIB)/include \
-            -I$(PORTLIBS)/include $(if $(SELFTEST),-DSELFTEST) $(if $(filter table,$(SELFTEST)),-DSELFTEST_TABLE)
+            -I$(PORTLIBS)/include $(if $(SELFTEST),-DSELFTEST) $(if $(filter table,$(SELFTEST)),-DSELFTEST_TABLE) $(if $(filter online,$(SELFTEST)),-DSELFTEST_ONLINE)
 CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++17
 CFLAGS   += -std=gnu11
 LDFLAGS  := -specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(BUILD)/$(TARGET).map

@@ -6,20 +6,20 @@
 // Positions are of centers, in inches from the middle of the play mat; x grows to the right and y
 // downwards. Rotations are clockwise degrees. Stacks are numbered from the bottommost to the
 // topmost, so functions that reorder them return the new number of the stack they worked on.
-// Stacks also have an id that stays the same.
+// Stacks also have an id that stays the same, as do dice and counters. No two of either share one.
 
 #pragma once
 
 #include "game.h"
 
 #define TABLE_MAX_CARDS 1000
-#define TABLE_MAX_ITEMS 24
+#define TABLE_MAX_ITEMS 64
 #define TABLE_MAX_HANDS 2
 #define TABLE_MAX_SIDES 999
 #define TABLE_MIN_COUNTER -999
 #define TABLE_MAX_COUNTER 9999
 #define TABLE_MAX_POINTS 99999
-#define TABLE_NAMES 32
+#define TABLE_NAMES 64
 #define TABLE_NAME 64
 
 enum { TABLE_WHITE, TABLE_RED, TABLE_GREEN, TABLE_BLUE, TABLE_GRAY, TABLE_COLORS }; // of dice and counters
@@ -36,6 +36,10 @@ typedef struct {
     int16_t zone; // the row or column the card lies in, or -1. Those have one card each
     int16_t name; // in names, or -1
     uint32_t id;
+    // For multiplayer
+    uint8_t holder;   // the player who is moving it, counted from 1, or 0
+    uint8_t shuffles; // counts them, to tell the others
+    uint32_t version; // when it last changed, on the server
 } TableStack;
 
 // A die, or a counter if it has no sides.
@@ -43,6 +47,9 @@ typedef struct {
     float x, y;
     int16_t sides, value;
     uint8_t color;
+    uint8_t rolls;  // counts them
+    uint8_t holder; // as of a stack
+    uint32_t id, version;
 } TableItem;
 
 typedef struct {
@@ -58,6 +65,8 @@ typedef struct {
     // Settings, which may change at any time
     bool keepSingle; // a single card on the table does not become a stack when another is put on it
     float rowStep;   // between the cards of a full row, in widths of a card
+    float facing;    // the rotation of what is upright for the player
+    bool ownDeck;    // cards are only dealt from the deck the player has chosen
 } TableLayout;
 
 typedef struct {
@@ -82,7 +91,7 @@ void tableArrange(Table *table); // after the layout has changed, or the zones o
 int tableAddCards(Table *table, const uint32_t *cards, int count, bool faceUp, float x, float y);
 
 int tableFind(const Table *table, uint32_t id); // the stack, or -1
-int tableDeck(const Table *table);              // to deal from: the current deck, else the lowest stack, or -1
+int tableDeck(const Table *table);              // to deal from: the current deck, else the lowest stack unless ownDeck, or -1
 const char *tableName(const Table *table, int stack); // "" if it has none
 void tableSetName(Table *table, int stack, const char *name);
 
@@ -117,6 +126,13 @@ int tableDeal(Table *table, int stack, int hand, int count); // returns how many
 int tableSplitTop(Table *table, int stack);
 int tableRaise(Table *table, int stack);
 
+// Moves a stack to just above another one, or below all if that is -1.
+void tablePutAbove(Table *table, int stack, int below);
+// Replaces the cards of a stack; of the given ones only the card and its face count. Returns false if they do not fit.
+bool tableSetCards(Table *table, int stack, const TableCard *cards, int count);
+// Adds a stack above all others as it is, but with these cards. Returns false if there is no room.
+bool tableAddStack(Table *table, const TableStack *stack, const TableCard *cards, int count);
+
 // Puts a stack that was moved down: on another stack or into a zone if it is over one, or else on the grid
 // inside the mat. tableDropTarget() tells where: ON_STACK, IN_ZONE or ON_TABLE.
 TablePlace tableDropTarget(const Table *table, int stack);
@@ -138,6 +154,7 @@ void tableRemoveHand(Table *table, int hand); // with its cards
 
 // Adds a die, or a counter if sides is 0. Returns its index, or -1 if there are too many.
 int tableAddItem(Table *table, int sides, int value, int color, float x, float y);
+int tableFindItem(const Table *table, uint32_t id); // its index, or -1
 void tableRemoveItem(Table *table, int item);
 void tableMoveItem(Table *table, int item, float x, float y); // stays inside the mat
 void tableRoll(Table *table, int item);
