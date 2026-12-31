@@ -118,7 +118,8 @@ console was on, so always power the console off before removing or inserting it.
 ### Banner and limits
 
 Images in `app/gfx` become textures in the program. `background.png` is the background of CGS
-(`Table.png` in the Card-Game-Simulator repo), made smaller.
+(`Table.png` in the Card-Game-Simulator repo), made smaller. The mat of games without a play mat image looks like the
+default one of CGS, and is drawn by `app/source/playdraw.c`.
 
 The HOME Menu icon is `app/meta/icon.png` (48×48). The banner is prebuilt: to change it, edit
 `app/meta/banner.png` (256×128) and regenerate it with

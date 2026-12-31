@@ -226,7 +226,7 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
         imagesBeginFrame();
         uiBeginFrame();
 
-        C2D_TargetClear(top, CLR_TABLE);
+        C2D_TargetClear(top, CLR_PANEL);
         C2D_SceneBegin(top);
         if (app->managing)
             gamesDrawTop();
@@ -243,7 +243,7 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
             drawText(stats.text, 4, 2, 0.42f, CLR_TEXT, 0);
         }
 
-        C2D_TargetClear(bottom, CLR_TABLE);
+        C2D_TargetClear(bottom, CLR_PANEL);
         C2D_SceneBegin(bottom);
         if (app->managing)
             gamesDrawBottom();

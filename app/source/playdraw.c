@@ -9,6 +9,10 @@
 
 #define ZONE_FILL C2D_Color32(0xFF, 0xFF, 0xFF, 0x28)
 #define ZONE_EDGE C2D_Color32(0xFF, 0xFF, 0xFF, 0x90)
+// The mat of CGS for games without one: a grid of half inches on the default mat of 36 inches
+#define CLR_MAT COLOR(0x2D, 0x34, 0x3E)
+#define CLR_MAT_BORDER COLOR(0xD6, 0x7D, 0x3E)
+#define MAT_CELLS 73 // half a cell on each side is border
 #define CLR_EDGE COLOR(0x20, 0x20, 0x20)
 #define HAND_IMAGES 40 // leaves half of the loaded images for the table
 #define PRELOAD_IMAGES 16
@@ -65,17 +69,38 @@ static void drawBadge(int number, float right, float bottom)
 
 // --- The table ---
 
+static void drawDefaultMat(float x, float y, float width, float height)
+{
+    float cellW = width / MAT_CELLS, cellH = height / MAT_CELLS;
+    // Lines are 1/25 of a cell. Those thinner than a pixel are fainter instead.
+    float line = fminf(cellW, cellH) / 25, thick = fmaxf(1, line);
+    u32 color = C2D_Color32(0x64, 0x00, 0x10, (u8)(0xFF * fminf(1, fmaxf(0.35f, line))));
+    C3D_Mtx view;
+    C2D_ViewSave(&view);
+    C2D_ViewTranslate(x, y);
+    C2D_ViewRotateDegrees(g_play.angle);
+    C2D_DrawRectSolid(-width / 2, -height / 2, 0.5f, width, height, CLR_MAT_BORDER);
+    float left = (cellW - width) / 2, top = (cellH - height) / 2;
+    C2D_DrawRectSolid(left, top, 0.5f, width - cellW, height - cellH, CLR_MAT);
+    for (int i = 1; i < MAT_CELLS - 1; i++) {
+        C2D_DrawRectSolid(left + i * cellW - thick / 2, top, 0.5f, thick, height - cellH, color);
+        C2D_DrawRectSolid(left, top + i * cellH - thick / 2, 0.5f, width - cellW, thick, color);
+    }
+    C2D_ViewRestore(&view);
+}
+
 static void drawMat(void)
 {
     const Game *game = g_play.game;
     const TableLayout *layout = &table->layout;
-    float margin = fmaxf(layout->cardWidth, layout->cardHeight) + 0.2f, x, y;
+    float x, y;
     playToScreen(0, 0, &x, &y);
-    drawRotatedRect(x, y, (layout->matWidth + margin) * g_play.scale, (layout->matHeight + margin) * g_play.scale,
-                    g_play.angle, CLR_TABLE);
     float width = layout->matWidth * g_play.scale, height = layout->matHeight * g_play.scale;
-    if (!drawImageRotated(game->playMat, IMAGE_ZOOM, x, y, width, height, g_play.angle))
-        drawImageRotated(game->playMat, IMAGE_THUMB, x, y, width, height, g_play.angle);
+    if (game->playMat == PACK_NONE)
+        drawDefaultMat(x, y, width, height);
+    else if (!drawImageRotated(game->playMat, IMAGE_ZOOM, x, y, width, height, g_play.angle) &&
+             !drawImageRotated(game->playMat, IMAGE_THUMB, x, y, width, height, g_play.angle))
+        drawRotatedRect(x, y, width, height, g_play.angle, CLR_MAT);
 
     // There is room for few large images, and the top screen needs one as well.
     bool large = true;
@@ -339,7 +364,7 @@ static void drawBar(void)
 
 void playDrawTable(void)
 {
-    C2D_DrawRectSolid(0, 0, 0.5f, BOTTOM_W, SCREEN_H, CLR_BAR);
+    drawBackground(BOTTOM_W, 0, SCREEN_H);
     drawMat();
 
     int moving = isMoving() ? table->stackCount - 1 : -1;
@@ -403,6 +428,7 @@ static void drawItemClose(const TableItem *item)
 
 void playDrawClose(void)
 {
+    drawBackground(TOP_W, 0, SCREEN_H);
     TablePlace place;
     if (g_play.selected.place == ITEM) {
         drawItemClose(&table->items[g_play.selected.index]);
