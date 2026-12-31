@@ -11,7 +11,8 @@ const string usage = """
     Lets players on a Nintendo 3DS join a game of Card Game Simulator that somebody hosts on another device.
 
     cgs3ds-bridge <room code> [--password <password>]   joins an Internet game through CGS's relay
-    cgs3ds-bridge --lan [<address>]                     joins a game in the local network, or finds one
+    cgs3ds-bridge --lan [<address>]                     joins a game in the local network, or finds one.
+                                                    When it ends, waits for the next one
     cgs3ds-bridge --list                                lists the open Internet games
 
     --port <port>    where the 3DS players connect to, if not 17777
@@ -70,43 +71,19 @@ try
         return 0;
     }
 
-    IGameHost host;
+    using var stop = new CancellationTokenSource();
+    using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
+    using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
     if (isLan)
     {
-        host = await FindLanGame();
+        await PlayInLan(stop.Token);
     }
     else
     {
         room = await services.JoinRoom(code!, password ?? "");
         if (room.RelayCode == null)
             throw new BridgeException("The room has no game to join");
-        host = new RelayHost(services, room.Name, room.RelayCode);
-    }
-
-    using var stop = new CancellationTokenSource();
-    using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
-    using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
-    using (var session = new Session(host, http, port, Log))
-    {
-        Console.WriteLine($"Joining {host.Name}...");
-        var clock = Stopwatch.StartNew();
-        var isReady = false;
-        while (!stop.IsCancellationRequested)
-        {
-            session.Update(clock.Elapsed.TotalSeconds);
-            if (session.Error != null)
-                throw new BridgeException(session.Error);
-            if (!isReady && session.GameId != "")
-            {
-                isReady = true;
-                Console.WriteLine($"Ready for {session.GameName}. On the 3DS, choose Multiplayer.");
-                Console.WriteLine($"If the game does not show up there, enter {string.Join(" or ", OwnAddresses()
-                    .Select(own => session.Port == Session.DefaultPort ? $"{own}" : $"{own}:{session.Port}"))}");
-                Console.WriteLine("Press Ctrl+C to end it.");
-            }
-
-            await Task.Delay(8, CancellationToken.None);
-        }
+        await Play(new RelayHost(services, room.Name, room.RelayCode), null, stop.Token);
     }
 
     await Task.Delay(500, CancellationToken.None); // so that the relay hears that the players have left
@@ -146,22 +123,89 @@ async Task LeaveRoom(Room joined)
     }
 }
 
-async Task<IGameHost> FindLanGame()
+// Goes from one game to the next, as people end theirs and host others.
+async Task PlayInLan(CancellationToken stop)
 {
-    if (address != null)
+    IPEndPoint? known = null;
+    if (address != null && !IPEndPoint.TryParse(address, out known))
+        throw new BridgeException($"{address} is not an address such as 192.168.0.5");
+    if (known is { Port: 0 })
+        known.Port = Lan.GamePort;
+    var failed = new HashSet<IPEndPoint>();
+    string? told = null;
+    while (!stop.IsCancellationRequested)
     {
-        if (!IPEndPoint.TryParse(address, out var end))
-            throw new BridgeException($"{address} is not an address such as 192.168.0.5");
-        return new LanHost("CGS", end.Port == 0 ? new IPEndPoint(end.Address, Lan.GamePort) : end);
+        LanHost? host = null;
+        if (known != null)
+        {
+            host = new LanHost("CGS", known);
+        }
+        else
+        {
+            var games = await Lan.FindGames(TimeSpan.FromSeconds(2));
+            var next = games.Where(game => !failed.Contains(game.Host)).ToList();
+            if (next.Count > 0)
+                host = new LanHost(next[0].Game, next[0].Host);
+            failed.Clear(); // those get another chance after the others
+        }
+
+        if (host == null)
+        {
+            Tell("Waiting for a game in this network...");
+        }
+        else if (await Play(host, known == null ? new LanWatch(host) : null, stop) is { } problem)
+        {
+            Tell(problem);
+            failed.Add(host.Address);
+        }
+        else
+        {
+            told = null;
+            continue;
+        }
+
+        await Task.WhenAny(Task.Delay(1000, stop));
     }
 
-    Console.WriteLine("Looking for games in this network...");
-    var games = await Lan.FindGames(TimeSpan.FromSeconds(3));
-    if (games.Count == 0)
-        throw new BridgeException("There is no game in this network. If you know where one is, add its address.");
-    foreach (var game in games)
-        Console.WriteLine($"{game.Game} at {game.Host}");
-    return new LanHost(games[0].Game, games[0].Host);
+    // The same is not worth telling again and again
+    void Tell(string text)
+    {
+        if (told != text)
+            Log(text);
+        told = text;
+    }
+}
+
+// Until it ends. Returns why it could not be joined, or null. Games that are not in the local network end the program.
+async Task<string?> Play(IGameHost host, LanWatch? watch, CancellationToken stop)
+{
+    using var session = new Session(host, http, port, Log);
+    var clock = Stopwatch.StartNew();
+    var isReady = false;
+    while (!stop.IsCancellationRequested)
+    {
+        session.Update(clock.Elapsed.TotalSeconds);
+        if (session.Error != null)
+            return isLan ? session.Error : throw new BridgeException(session.Error);
+        if (!isReady && session.GameId != "")
+        {
+            isReady = true;
+            Log($"Ready for {session.GameName}{(host is LanHost lan ? $" at {lan.Address}" : "")}. On the 3DS, choose Multiplayer.");
+            Console.WriteLine($"If the game does not show up there, enter {string.Join(" or ", OwnAddresses()
+                .Select(own => session.Port == Session.DefaultPort ? $"{own}" : $"{own}:{session.Port}"))}");
+            Console.WriteLine("Press Ctrl+C to end it.");
+        }
+
+        if (isLan && (session.HasEnded || (isReady && watch?.IsGone(session.IsIdle, clock.Elapsed.TotalSeconds) == true)))
+        {
+            Log("The game has ended. Looking for another one...");
+            return null;
+        }
+
+        await Task.Delay(8, CancellationToken.None);
+    }
+
+    return null;
 }
 
 static void Log(string text) => Console.WriteLine($"{DateTime.Now:HH:mm:ss} {text}");
@@ -176,7 +220,45 @@ static IEnumerable<IPAddress> OwnAddresses() => NetworkInterface.GetAllNetworkIn
 internal sealed class LanHost(string name, IPEndPoint address) : IGameHost
 {
     public string Name => name;
+    public IPEndPoint Address => address;
     public Task<ILink> Connect() => Task.FromResult<ILink>(new UdpLink(address));
+}
+
+/// <summary>Asks now and then whether the host is still there, as nobody notices while no 3DS plays.</summary>
+internal sealed class LanWatch(LanHost host)
+{
+    private const double Interval = 3;
+    private const int Patience = 3; // questions and answers can get lost
+
+    private Task<IReadOnlyList<(IPEndPoint Host, string Game)>>? _asking;
+    private double _next = Interval;
+    private int _misses;
+
+    public bool IsGone(bool isIdle, double now)
+    {
+        if (!isIdle)
+        {
+            _misses = 0;
+            _next = now + Interval;
+        }
+
+        if (_asking == null)
+        {
+            if (now >= _next)
+                _asking = Lan.FindGames(TimeSpan.FromSeconds(1.5));
+            return false;
+        }
+
+        if (!_asking.IsCompleted)
+            return false;
+        var answer = _asking.IsCompletedSuccessfully ? _asking.Result.FirstOrDefault(game => game.Host.Equals(host.Address)) : default;
+        _asking = null;
+        _next = now + Interval;
+        if (!isIdle)
+            return false;
+        _misses = answer.Host == null ? _misses + 1 : 0;
+        return _misses >= Patience || (answer.Host != null && answer.Game != host.Name);
+    }
 }
 
 internal sealed class RelayHost(UnityServices services, string name, string code) : IGameHost

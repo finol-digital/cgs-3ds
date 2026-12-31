@@ -204,7 +204,8 @@ current hand. The top screen shows the selected card and what the buttons do. **
 - Dice and counters have a color and a value you can set. A counter dropped on another one is added to it.
 - With nothing selected, the bar has your points (tap the number to enter them), **Search**, which puts the cards you
   find on the table, and **Decks**, which adds another deck.
-- **B** or **START** opens the menu with the rest, such as the play settings, restarting, and leaving.
+- **B** deselects what is selected, and closes the view of a stack. With neither, it opens the menu, as **START** always
+  does. The menu has the rest, such as the play settings, restarting, and leaving.
 
 Where decks go, extra decks, boards, the play mat and the grid follow the game's `cgs.json`. Differences from CGS:
 cards do not fly from place to place, the address of the rules is shown but not opened, the table has at most 1000 cards
@@ -252,6 +253,8 @@ that the bridge shows. The 3DS needs the pack of the game, with the same cards. 
 
 - Internet games go through the rooms and the relay that CGS uses already (Unity Lobby and Unity Relay). The bridge signs in
   anonymously, as CGS does. There is no server of our own, and the PC needs no open ports to the Internet.
+- With `--lan`, the bridge waits until there is a game, and when that ends, for the next one. An Internet room needs a new start of
+  the bridge, with the new code.
 - Each 3DS player is a player of their own in CGS, with a name, points, seat, current deck and hand. CGS shows one hand for a 3DS
   player who has two.
 - The host has to be CGS. CGS cannot join a game that a 3DS hosts.

@@ -64,6 +64,7 @@ public sealed class Session : IDisposable
     private CgsClient? _scout;
     private string _hostName = "CGS";
     private int _playerCount = 1;
+    private bool _isHostLost;
     private Task<IReadOnlyList<GameBoard>>? _boards;
     private uint _version = 1, _restarted, _connections;
     private string _players = "";
@@ -99,6 +100,12 @@ public sealed class Session : IDisposable
 
     /// <summary>Why the game cannot be joined at all, or null.</summary>
     public string? Error { get; private set; }
+
+    /// <summary>Whether no 3DS is connected.</summary>
+    public bool IsIdle => _guests.Count == 0;
+
+    /// <summary>Whether the host has gone, and nobody plays there any more.</summary>
+    public bool HasEnded => _isHostLost && IsIdle;
 
     public string GameName => GameId == "" ? _host.Name : GameId.Split('@')[0];
 
@@ -344,6 +351,7 @@ public sealed class Session : IDisposable
 
         if (guest.Cgs?.Error is { } problem)
         {
+            _isHostLost = true;
             Fail(guest, problem);
             return;
         }
@@ -353,7 +361,11 @@ public sealed class Session : IDisposable
         if (guest.Cgs is not { IsReady: true })
         {
             if (_now - guest.Asked > ReadyTime)
+            {
+                _isHostLost = true;
                 Fail(guest, "The host of the game does not answer");
+            }
+
             return;
         }
 
