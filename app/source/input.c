@@ -4,6 +4,7 @@
 
 #include "text.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #ifndef SELFTEST
@@ -16,6 +17,23 @@ void inputRead(Input *input)
     input->repeat = hidKeysDownRepeat();
     hidTouchRead(&input->touch);
     hidCircleRead(&input->circle);
+}
+
+bool inputLines(const char *hint, char *text, size_t size)
+{
+    char *typed = malloc(size);
+    if (!typed)
+        return false;
+    SwkbdState keyboard;
+    swkbdInit(&keyboard, SWKBD_TYPE_NORMAL, 2, size - 1 < INPUT_LINES_MAX ? size - 1 : INPUT_LINES_MAX);
+    swkbdSetFeatures(&keyboard, SWKBD_MULTILINE);
+    swkbdSetHintText(&keyboard, hint);
+    swkbdSetInitialText(&keyboard, text);
+    bool confirmed = swkbdInputText(&keyboard, typed, size) == SWKBD_BUTTON_CONFIRM;
+    if (confirmed)
+        textCopy(text, size, typed, strlen(typed));
+    free(typed);
+    return confirmed;
 }
 
 bool inputText(const char *hint, char *text, size_t size, bool number)
@@ -44,7 +62,6 @@ bool selfTestFrame(void)
 #include "images.h"
 
 #include <stdio.h>
-#include <stdlib.h>
 
 // Keys last one frame and drags twenty; keys of a touch are held throughout it. Each step then
 // waits for images to load before the screenshot. The script expects the three built-in games,
@@ -163,7 +180,70 @@ static const Step s_script[] = {
     {.name = "", .keys = KEY_A},
     {.name = "", .x = 20, .y = 16}, // the back button
 
-    {.name = "table-dealt", .x = 240, .y = 194}, // Single-player
+    {.name = "menu-multiplayer", .keys = KEY_B}, // does nothing
+    {.name = "menu-multiplayer-tapped", .x = 240, .y = 198},
+    {.name = "editor-load", .keys = KEY_X},
+    {.name = "editor-empty", .keys = KEY_B},
+    {.name = "editor-added", .keys = KEY_A},
+    {.name = "", .keys = KEY_DRIGHT},
+    {.name = "", .keys = KEY_A},
+    {.name = "editor-added-more", .keys = KEY_A},
+    {.name = "editor-dragging-in", .x = 224, .y = 200, .dragX = -205, .dragY = -135, .hold = true},
+    {.name = "editor-dragged-in"},
+    {.name = "editor-turned", .keys = KEY_CPAD_LEFT},
+    {.name = "editor-removed", .keys = KEY_A},
+    {.name = "editor-results", .keys = KEY_DDOWN},
+    {.name = "editor-page-wrapped", .keys = KEY_L},
+    {.name = "editor-unsaved", .keys = KEY_B},
+    {.name = "", .keys = KEY_B}, // cancel
+    {.name = "editor-menu", .keys = KEY_START},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "editor-save", .keys = KEY_A},
+    {.name = "editor-save-name", .keys = KEY_Y, .text = "My Deck: 1"},
+    {.name = "editor-saved", .keys = KEY_A},
+    {.name = "editor-left", .x = 16, .y = 12}, // there are no changes now
+    {.name = "editor-load-mine", .x = 80, .y = 166}, // Deck Editor
+    {.name = "editor-write", .keys = KEY_START},
+    {.name = "editor-write-text", .keys = KEY_X, .text = "2 Ace of Spades\n3 ace of spades <DARK_BACK>\n1 Nobody\n4x Joker"},
+    {.name = "editor-write-overwrite", .keys = KEY_Y, .text = "My Deck_ 1"},
+    {.name = "editor-write-asks", .keys = KEY_A},
+    {.name = "", .keys = KEY_B},
+    {.name = "", .keys = KEY_Y, .text = "Another"},
+    {.name = "editor-missing", .keys = KEY_A},
+    {.name = "", .keys = KEY_A},
+    {.name = "", .x = 260, .y = 12}, // Load
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "editor-load-built-in", .keys = KEY_DOWN},
+    {.name = "editor-rows", .keys = KEY_A},
+    {.name = "editor-dragging", .x = 14, .y = 45, .dragX = 80, .dragY = 60, .hold = true},
+    {.name = "editor-dragged"},
+    {.name = "editor-dragging-out", .x = 14, .y = 45, .dragX = 80, .dragY = 160, .hold = true},
+    {.name = "editor-dragged-out"},
+    {.name = "editor-scrolled", .x = 314, .y = 40, .dragY = 80},
+    {.name = "", .keys = KEY_START},
+    {.name = "editor-columns", .x = 160, .y = 155},
+    {.name = "editor-columns-right", .keys = KEY_DRIGHT},
+    {.name = "editor-columns-up", .keys = KEY_DUP},
+    {.name = "editor-columns-dragging", .x = 100, .y = 60, .dragX = 60, .dragY = 20, .hold = true},
+    {.name = "editor-columns-dragged"},
+    {.name = "editor-searched", .keys = KEY_Y, .text = "king"},
+    {.name = "editor-filter", .keys = KEY_X},
+    {.name = "", .keys = KEY_B},
+    {.name = "", .x = 260, .y = 12},
+    {.name = "", .keys = KEY_X}, // do not save
+    {.name = "editor-delete", .keys = KEY_X},
+    {.name = "editor-deleted", .keys = KEY_A},
+    {.name = "editor-edit", .keys = KEY_Y},
+    {.name = "", .keys = KEY_B},
+    {.name = "", .keys = KEY_B},
+    {.name = "", .keys = KEY_START},
+    {.name = "", .x = 160, .y = 155}, // rows
+    {.name = "editor-unsaved-again", .keys = KEY_B},
+    {.name = "menu-after-editor", .x = 160, .y = 140}, // do not save
+
+    {.name = "table-dealt", .x = 240, .y = 166}, // Single-player
     {.name = "table-drew", .keys = KEY_A},
     {.name = "table-dragging", .x = 30, .y = 40, .dragX = 100, .dragY = 30, .hold = true},
     {.name = "table-dragged"}, // the touch ends
@@ -201,7 +281,10 @@ static const Step s_script[] = {
     {.name = "table-continued", .x = 160, .y = 80},
     {.name = "", .keys = KEY_B},
     {.name = "table-decks", .x = 160, .y = 177},
-    {.name = "table-other-deck", .x = 160, .y = 101}, // the second of four rows, from y = 44
+    {.name = "table-my-deck", .x = 160, .y = 44}, // the first of five rows, from y = 25
+    {.name = "", .keys = KEY_START},
+    {.name = "", .x = 160, .y = 177},
+    {.name = "table-other-deck", .x = 160, .y = 120},
     {.name = "", .keys = KEY_START},
     {.name = "", .x = 160, .y = 215},
     {.name = "", .keys = KEY_LEFT},
@@ -226,6 +309,17 @@ static const Step s_script[] = {
     {.name = "table-russian", .x = 160, .y = 80}, // continue
     {.name = "", .keys = KEY_START},
     {.name = "table-russian-decks", .x = 160, .y = 177},
+    {.name = "", .keys = KEY_START},
+    {.name = "", .keys = KEY_START},
+    {.name = "", .x = 160, .y = 215},
+    {.name = "", .keys = KEY_X},
+    {.name = "editor-dominoes", .keys = KEY_A},
+    {.name = "editor-dominoes-russian", .keys = KEY_A},
+    {.name = "", .keys = KEY_B},
+    {.name = "", .keys = KEY_X},
+    {.name = "", .keys = KEY_RIGHT},
+    {.name = "", .keys = KEY_X},
+    {.name = "editor-mahjong", .keys = KEY_A},
 };
 
 static unsigned s_step;
@@ -259,6 +353,11 @@ bool inputText(const char *hint, char *text, size_t size, bool number)
     if (typed)
         textCopy(text, size, typed, strlen(typed));
     return typed != NULL;
+}
+
+bool inputLines(const char *hint, char *text, size_t size)
+{
+    return inputText(hint, text, size, false);
 }
 
 // Framebuffers are stored in columns, bottom to top, as BGR.

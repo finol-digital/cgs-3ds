@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //
-// The Games Management menu: selects or deletes one of the games of the main menu. It is shown over the
+// The Games Management menu: selects or deletes one of the games of the main menu, or looks for new ones. It is shown over the
 // main menu or the Cards Explorer.
 
 #pragma once

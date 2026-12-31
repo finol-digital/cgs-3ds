@@ -78,5 +78,6 @@ such as `name`, `cardSize`, `cardProperties` and `gamePlayZones`. It differs in 
 - `cardProperties`: those inside objects are listed by their path, such as `stats.attack` or
   `faces[].text`, instead of the object. `display` is always set. Enums have `values`, a list of `key`, `display` and
   `flag`, the bit CGS uses for it in searches such as `suit=4`
+- `extras`: left out if there are none
 - `gameStartDecks`: names of `DECK` entries
 - `images`: image indexes for `cardBack`, `banner` and `playMat`, each left out if missing

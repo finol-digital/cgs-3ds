@@ -69,6 +69,17 @@ bool textContains(const char *text, const char *part)
     return false;
 }
 
+bool textSame(const char *a, const char *b)
+{
+    uint32_t c;
+    do {
+        c = lower(textNext(&a));
+        if (c != lower(textNext(&b)))
+            return false;
+    } while (c);
+    return true;
+}
+
 static int findLanguage(const char *const *codes, int count, const char *code, size_t length, bool longer)
 {
     for (int i = 0; i < count; i++) {

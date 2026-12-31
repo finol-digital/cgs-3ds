@@ -2,15 +2,14 @@
 
 #include "explorer.h"
 
+#include "cardview.h"
 #include "filter.h"
+#include "finder.h"
 #include "images.h"
-#include "search.h"
-#include "settings.h"
 #include "ui.h"
 
 #include <math.h>
 #include <stdlib.h>
-#include <string.h>
 
 #define COLUMNS 5
 #define COLUMN_W (BOTTOM_W / COLUMNS)
@@ -21,105 +20,49 @@
 #define FOOTER_Y 216
 #define VIEW_H (FOOTER_Y - HEADER_H)
 #define BACK_W 44
-#define FILTER_X 284
+#define FILTER_X (BOTTOM_W - 2 - FINDER_FUNNEL_W)
 #define PAGE_X 70 // the page buttons reach this far to the sides of the middle
-#define HINTS_Y 204
 #define GAMES_W 78 // the button at the left of the footer
 
 static struct {
     Game *game;
-    Search search;
-    Filters filters;
-    char query[SEARCH_QUERY]; // in the search bar
-    u32 *shown;
-    int shownCount, selected; // the page is that of the selected card
-    Scroll touch;             // only tells taps from drags, as pages do not scroll
+    Finder finder;
+    CardView view;
+    int selected; // the page is that of the selected card
+    Scroll touch; // only tells taps from drags, as pages do not scroll
     float cardW, cardH;
-    int side; // 0 is the front, n the nth card of the group's back
-    float textY, textHidden; // how far the details are scrolled, and can be
-    bool filtering;
 } s;
 
-static void resetCard(void)
+static void showFirst(void)
 {
-    s.side = 0;
-    s.textY = 0;
-}
-
-static void find(void)
-{
-    filtersFormat(&s.filters, s.query, sizeof s.query);
-    s.shownCount = searchCards(&s.search, &s.filters, g_settings.hideReprints, s.shown);
     s.selected = 0;
     s.touch = (Scroll){0};
-    resetCard();
+    s.view = (CardView){0};
 }
 
 const char *explorerOpen(Game *game)
 {
     s.game = game;
-    s.shown = malloc((game->pack.cardCount + 1) * sizeof *s.shown);
-    if (!s.shown || !searchOpen(&s.search, game)) {
-        explorerClose();
+    if (!finderOpen(&s.finder, game))
         return "Not enough memory";
-    }
     float scale = fminf(CARD_W / game->cardWidth, CARD_H / game->cardHeight);
     s.cardW = roundf(game->cardWidth * scale);
     s.cardH = roundf(game->cardHeight * scale);
-    s.filtering = false;
-    memset(&s.filters, 0, sizeof s.filters);
-    find();
+    showFirst();
     return NULL;
 }
 
 void explorerClose(void)
 {
-    searchClose(&s.search);
-    free(s.shown);
-    s.shown = NULL;
+    finderClose(&s.finder);
 }
 
 // --- Cards ---
 
-static const PackCard *selectedCard(void)
-{
-    return s.shownCount ? &s.game->pack.cards[s.shown[s.selected]] : NULL;
-}
-
-// The image on the current side of the selected card, and the id of its back if it is a named one.
-static u32 sideImage(const PackCard *card, const char **backName)
-{
-    *backName = NULL;
-    if (s.side == 0)
-        return card->image;
-    const Pack *pack = &s.game->pack;
-    int side = 0;
-    for (u32 i = 0; i < pack->cardCount; i++) {
-        const PackCard *other = &pack->cards[i];
-        if (other->row != card->row || ++side != s.side)
-            continue;
-        if (other->back == PACK_NONE)
-            return s.game->cardBack;
-        *backName = packString(pack, pack->backs[other->back].id);
-        return pack->backs[other->back].image;
-    }
-    return PACK_NONE;
-}
-
-static int sideCount(const PackCard *card)
-{
-    int count = 1;
-    for (u32 i = 0; i < s.game->pack.cardCount; i++)
-        count += s.game->pack.cards[i].row == card->row;
-    return count;
-}
-
 static void selectCard(int index)
 {
-    if (index < 0 || index >= s.shownCount || index == s.selected)
-        return;
-    s.selected = index;
-    resetCard();
+    if (index >= 0 && index < s.finder.count)
+        s.selected = index;
 }
 
 static float rowHeight(void)
@@ -142,7 +85,7 @@ static int pageSize(void)
 
 static int pageCount(void)
 {
-    int pages = (s.shownCount + pageSize() - 1) / pageSize();
+    int pages = (s.finder.count + pageSize() - 1) / pageSize();
     return pages > 0 ? pages : 1;
 }
 
@@ -165,36 +108,15 @@ static void turnPage(int direction)
 
 // --- Input ---
 
-static void searchHint(char *out, size_t size)
-{
-    snprintf(out, size, "Search %s cards", s.game->name);
-}
-
-static void typeSearch(void)
-{
-    char hint[GAME_TEXT + 16];
-    searchHint(hint, sizeof hint);
-    if (inputText(hint, s.query, sizeof s.query, false)) {
-        filtersParse(&s.filters, s.query);
-        find();
-    }
-}
-
-static void openFilters(void)
-{
-    s.filtering = true;
-    filterOpen(s.game, &s.filters);
-}
-
 static ExplorerResult tap(int x, int y)
 {
     if (y < HEADER_H) {
         if (x < BACK_W)
             return EXPLORER_CLOSED;
         if (x >= FILTER_X)
-            openFilters();
-        else
-            typeSearch();
+            finderFilter(&s.finder);
+        else if (finderType(&s.finder))
+            showFirst();
     } else if (y >= FOOTER_Y) {
         if (x < GAMES_W)
             return EXPLORER_GAMES;
@@ -210,46 +132,33 @@ static ExplorerResult tap(int x, int y)
 
 ExplorerResult explorerUpdate(const Input *input)
 {
-    if (s.filtering) {
-        FilterResult result = filterUpdate(input);
-        s.filtering = result == FILTER_OPEN || result == FILTER_LANGUAGE;
-        if (result == FILTER_LANGUAGE) {
-            imagesSetSource(NULL, NULL); // it reads from the pack on another thread
-            gameSetLanguage(s.game, settingsLanguage());
-            imagesSetPack(&s.game->pack);
-            filterLayout();
-        }
-        if (result != FILTER_OPEN)
-            settingsSave();
-        if (result == FILTER_SEARCH)
-            find();
+    if (s.finder.filtering) {
+        if (finderUpdate(&s.finder, input))
+            showFirst();
         return EXPLORER_OPEN;
     }
 
     if (input->down & KEY_B)
         return EXPLORER_CLOSED;
     if (input->down & KEY_Y) {
-        typeSearch();
+        if (finderType(&s.finder))
+            showFirst();
         return EXPLORER_OPEN;
     }
     if (input->down & KEY_X) {
-        openFilters();
+        finderFilter(&s.finder);
         return EXPLORER_OPEN;
     }
     if (input->down & KEY_START) {
         s.touch.touching = false;
         return EXPLORER_GAMES;
     }
-    const PackCard *card = selectedCard();
-    if ((input->down & KEY_A) && card)
-        s.side = (s.side + 1) % sideCount(card);
-
     if (input->repeat & KEY_DRIGHT)
         selectCard(s.selected + 1);
     if (input->repeat & KEY_DLEFT)
         selectCard(s.selected - 1);
     if (input->repeat & KEY_DDOWN) {
-        int last = s.shownCount - 1; // the last row may be shorter
+        int last = s.finder.count - 1; // the last row may be shorter
         if (s.selected / COLUMNS < last / COLUMNS)
             selectCard(s.selected + COLUMNS < last ? s.selected + COLUMNS : last);
     }
@@ -260,9 +169,12 @@ ExplorerResult explorerUpdate(const Input *input)
     else if (input->repeat & KEY_L)
         turnPage(-1);
 
-    // The Circle Pad scrolls the details.
-    float stick = abs(input->circle.dy) > 20 ? input->circle.dy / 20.0f : 0;
-    s.textY = fmaxf(0, fminf(s.textHidden, s.textY - stick));
+    if (s.finder.count > 0) {
+        cardViewShow(&s.view, s.game, s.finder.cards[s.selected]);
+        if (input->down & KEY_A)
+            cardViewTurn(&s.view);
+        cardViewScroll(&s.view, input);
+    }
 
     if (scrollTouch(&s.touch, input, 0))
         return tap(s.touch.startX, s.touch.startY);
@@ -271,62 +183,20 @@ ExplorerResult explorerUpdate(const Input *input)
 
 // --- Top screen ---
 
-static float drawLine(const char *label, const char *value, float x, float y, float width)
-{
-    static char line[2048];
-    snprintf(line, sizeof line, "%s: %s", label, value);
-    return drawText(line, x, y, 0.48f, CLR_TEXT, width) + 1;
-}
-
-static void drawDetails(const PackCard *card, const char *backName, float x)
-{
-    const Game *game = s.game;
-    const Pack *pack = &game->pack;
-    float width = TOP_W - x - 8, start = floorf(6 - s.textY);
-    C2D_DrawRectSolid(x - 6, 0, 0.5f, TOP_W - x + 6, SCREEN_H, CLR_PANEL);
-    float y = drawText(packCardName(pack, card), x, start, 0.62f, CLR_GOLD, width) + 4;
-    const char *set = packSetName(pack, card->set), *code = packString(pack, pack->sets[card->set].code);
-    char setText[256];
-    snprintf(setText, sizeof setText, strcmp(set, code) == 0 ? "%s" : "%s (%s)", set, code);
-    y = drawLine("Set", setText, x, y, width);
-    y = drawLine("Id", packString(pack, card->id), x, y, width);
-    for (u32 i = 0; i < game->propertyCount; i++)
-        if (game->properties[i].type != PROPERTY_OBJECT) // not in packs
-            y = drawLine(game->properties[i].display, packPropertyText(pack, card, i), x, y, width);
-    if (backName)
-        y = drawLine("Back", backName, x, y, width);
-    s.textHidden = fmaxf(0, y - start + 6 - HINTS_Y);
-
-    C2D_DrawRectSolid(x - 6, HINTS_Y, 0.5f, TOP_W - x + 6, SCREEN_H - HINTS_Y, CLR_PANEL);
-    if (s.textHidden > 0) {
-        float bar = HINTS_Y * HINTS_Y / (HINTS_Y + s.textHidden);
-        C2D_DrawRectSolid(TOP_W - 3, (HINTS_Y - bar) * s.textY / s.textHidden, 0.5f, 3, bar, CLR_GOLD_DARK);
-    }
-    C2D_DrawRectSolid(x, HINTS_Y, 0.5f, width, 1, CLR_GOLD_DARK);
-    drawText("A: turn over   Y: search\nX: filter   START: games", x, HINTS_Y + 5, 0.42f, CLR_GOLD_DARK, 0);
-}
-
 void explorerDrawTop(void)
 {
-    if (s.filtering) {
+    if (s.finder.filtering) {
         filterDrawTop();
         return;
     }
     drawBackground(TOP_W, 0, SCREEN_H);
-    const PackCard *card = selectedCard();
-    if (!card) {
+    if (s.finder.count == 0) {
         drawText("No cards found", 20, 20, 0.7f, CLR_GOLD, 0);
         drawText("Y: search   X: filter   START: games   B: main menu", 20, 212, 0.5f, CLR_GOLD_DARK, 0);
         return;
     }
-    const char *backName;
-    u32 image = sideImage(card, &backName);
-    float scale = fminf(232 / s.game->cardWidth, 232 / s.game->cardHeight);
-    float width = roundf(s.game->cardWidth * scale), height = roundf(s.game->cardHeight * scale);
-    float y = floorf((SCREEN_H - height) / 2);
-    if (!drawImage(image, IMAGE_ZOOM, 4, y, width, height) && !drawImage(image, IMAGE_THUMB, 4, y, width, height))
-        C2D_DrawRectSolid(4, y, 0.5f, width, height, CLR_MAROON_DARK);
-    drawDetails(card, backName, 4 + width + 12);
+    cardViewShow(&s.view, s.game, s.finder.cards[s.selected]);
+    cardViewDraw(&s.view, "A: turn over   Y: search\nX: filter   START: games");
 }
 
 // --- Bottom screen ---
@@ -334,24 +204,8 @@ void explorerDrawTop(void)
 static void drawHeader(void)
 {
     drawBackground(BOTTOM_W, 0, HEADER_H);
-    drawButton("", 2, 3, BACK_W - 6, HEADER_H - 6, false);
-    // An arrow to the left
-    float x = 11, y = HEADER_H / 2;
-    C2D_DrawTriangle(x, y, CLR_TEXT, x + 9, y - 7, CLR_TEXT, x + 9, y + 7, CLR_TEXT, 0.5f);
-    C2D_DrawRectSolid(x + 8, y - 2, 0.5f, 11, 4, CLR_TEXT);
-
-    C2D_DrawRectSolid(BACK_W, 3, 0.5f, BOTTOM_W - 2 - BACK_W, HEADER_H - 6, CLR_FIELD);
-    char hint[GAME_TEXT + 16];
-    searchHint(hint, sizeof hint);
-    drawTextFit(s.query[0] ? s.query : hint, BACK_W + 6, y, 0.48f, s.query[0] ? CLR_FIELD_TEXT : CLR_PLACEHOLDER,
-                FILTER_X - BACK_W - 12);
-
-    C2D_DrawRectSolid(FILTER_X, 3, 0.5f, 1, HEADER_H - 6, CLR_PLACEHOLDER);
-    // A funnel, in color while there are filters
-    u32 color = s.query[0] ? CLR_MAROON : CLR_FIELD_TEXT;
-    x = (FILTER_X + BOTTOM_W - 2) / 2;
-    C2D_DrawTriangle(x - 8, y - 7, color, x + 8, y - 7, color, x, y + 3, color, 0.5f);
-    C2D_DrawRectSolid(x - 2, y - 2, 0.5f, 4, 10, color);
+    drawBackButton(2, 3, BACK_W - 6, HEADER_H - 6);
+    finderDrawBar(&s.finder, BACK_W, 3, BOTTOM_W - 2 - BACK_W, HEADER_H - 6);
 }
 
 static void drawFooter(void)
@@ -368,25 +222,25 @@ static void drawFooter(void)
     C2D_DrawTriangle(middle + 48, y, CLR_TEXT, middle + 40, y - 6, CLR_TEXT, middle + 40, y + 6, CLR_TEXT, 0.5f);
     drawTextCentered("L", middle - 64, y, 0.42f, CLR_GOLD_DARK);
     drawTextCentered("R", middle + 64, y, 0.42f, CLR_GOLD_DARK);
-    snprintf(text, sizeof text, "%d card%s", s.shownCount, s.shownCount == 1 ? "" : "s");
+    snprintf(text, sizeof text, "%d card%s", s.finder.count, s.finder.count == 1 ? "" : "s");
     drawTextRight(text, BOTTOM_W - 6, y, 0.42f, CLR_GOLD_DARK);
 }
 
 void explorerDrawBottom(void)
 {
-    if (s.filtering) {
+    if (s.finder.filtering) {
         filterDrawBottom();
         return;
     }
     drawBackground(BOTTOM_W, 0, SCREEN_H);
     const Pack *pack = &s.game->pack;
     int size = pageSize(), first = currentPage() * size;
-    for (int i = first; i < first + size && i < s.shownCount; i++) {
+    for (int i = first; i < first + size && i < s.finder.count; i++) {
         float x = i % COLUMNS * COLUMN_W + floorf((COLUMN_W - s.cardW) / 2);
         float y = floorf(pageTop() + (i - first) / COLUMNS * rowHeight());
         if (i == s.selected)
             C2D_DrawRectSolid(x - 3, y - 3, 0.5f, s.cardW + 6, s.cardH + 6, CLR_SELECTED);
-        if (!drawImage(pack->cards[s.shown[i]].image, IMAGE_THUMB, x, y, s.cardW, s.cardH))
+        if (!drawImage(pack->cards[s.finder.cards[i]].image, IMAGE_THUMB, x, y, s.cardW, s.cardH))
             C2D_DrawRectSolid(x, y, 0.5f, s.cardW, s.cardH, CLR_MAROON_DARK);
     }
 
@@ -394,8 +248,8 @@ void explorerDrawBottom(void)
     C2D_Image ignored;
     for (int side = 1; side >= -1; side -= 2) {
         int other = (currentPage() + side + pageCount()) % pageCount() * size;
-        for (int i = other; i < other + size && i < s.shownCount; i++)
-            imageGet(pack->cards[s.shown[i]].image, IMAGE_THUMB, &ignored);
+        for (int i = other; i < other + size && i < s.finder.count; i++)
+            imageGet(pack->cards[s.finder.cards[i]].image, IMAGE_THUMB, &ignored);
     }
 
     drawHeader();

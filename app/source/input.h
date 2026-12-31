@@ -16,6 +16,10 @@ void inputRead(Input *input);
 // returns whether it was changed. Self-tests type the text of the current step.
 bool inputText(const char *hint, char *text, size_t size, bool number);
 
+// The same for text of several lines.
+bool inputLines(const char *hint, char *text, size_t size);
+#define INPUT_LINES_MAX 16000 // characters the keyboard takes for it
+
 // Call after each frame. Does something only in self-test builds (make SELFTEST=1), where input
 // comes from a script and screenshots are saved to the SD card. Returns false when it is over.
 bool selfTestFrame(void);

@@ -17,6 +17,9 @@ uint32_t textNext(const char **text);
 // Whether text contains part, ignoring case.
 bool textContains(const char *text, const char *part);
 
+// Whether both are the same, ignoring case.
+bool textSame(const char *a, const char *b);
+
 // Picks one of the language codes for a wanted one, ignoring case: pt-BR, else pt; and pt also takes
 // pt-BR. Otherwise the fallback, if it is there. Returns its index, or -1.
 int textPickLanguage(const char *const *codes, int count, const char *wanted, const char *fallback);

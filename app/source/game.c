@@ -111,6 +111,24 @@ static void findStartDecks(Game *game, const json_t *names)
         game->startDeckCount = 1; // the first deck
 }
 
+static void readExtras(Game *game, const json_t *extras)
+{
+    size_t i;
+    json_t *json;
+    json_array_foreach(extras, i, json) {
+        const char *property = json_string_value(json_object_get(json, "property"));
+        for (uint32_t p = 0; property && p < game->propertyCount && game->extraCount < GAME_MAX_EXTRAS; p++)
+            if (strcmp(game->properties[p].name, property) == 0) {
+                GameExtra *extra = &game->extras[game->extraCount++];
+                const char *group = json_string_value(json_object_get(json, "group"));
+                copyText(extra->group, group && *group ? group : "Extras");
+                copyText(extra->value, json_string_value(json_object_get(json, "value")));
+                extra->property = p;
+                break;
+            }
+    }
+}
+
 static PropertyType propertyType(const json_t *property)
 {
     if (json_is_array(json_object_get(property, "values")))
@@ -231,6 +249,10 @@ const char *gameOpen(Game *game, const char *path, const char *language)
             return "Not enough memory";
         }
     setLanguage(game, language, meta);
+    copyText(game->originalName, json_string_value(json_object_get(meta, "name")));
+    const char *deckId = json_string_value(json_object_get(meta, "deckFileTxtId"));
+    game->deckIdIsSet = !deckId || strcmp(deckId, "id") != 0;
+    readExtras(game, json_object_get(meta, "extras"));
     game->cardNameIsUnique = !json_is_false(json_object_get(meta, "cardNameIsUnique"));
 
     json_t *mat = json_object_get(meta, "playMatSize"), *grid = json_object_get(meta, "playMatGridCellSize");

@@ -170,11 +170,13 @@ Run the tests with `dotnet test tools/converter.tests`. Set `CGS_GAMES_DIR` to t
 The main menu works like the one in CGS: the bottom screen has a carousel with the card back of each
 game, and the top screen shows the banner of the selected one. Swipe, tap a card at the side, or use
 **Left**/**Right** or **L**/**R** to select a game. **A**, **Single-player** or a tap on the middle
-card plays it; **Y** or **Cards Explorer** shows its cards. **X** looks for new packs. **START** or the
-bar with the game's name opens Games Management. To exit, use the **HOME** button.
+card plays it, **X** opens the [Deck Editor](#deck-editor), and **Y** the [Cards Explorer](#cards-explorer).
+**B**, **Multiplayer**, is not available yet. **START** or the bar with the game's name opens Games
+Management. To exit, use the **HOME** button.
 
-Games Management lists the games, here and in the Cards Explorer. **A** switches to a game, and **X**
-deletes its pack and saved table from the SD card, after asking.
+Games Management lists the games, here and in the Cards Explorer. **A** switches to a game, **Y**
+looks for new packs, and **X** deletes a game's pack, saved table and your decks for it from the SD card,
+after asking.
 
 When you play, the game's starting deck is
 shuffled and the opening hand dealt. The top screen shows the selected card and what the buttons do.
@@ -184,12 +186,38 @@ shuffled and the opening hand dealt. The top screen shows the selected card and 
 - **Hold L and drag** to move a whole stack.
 - **Double tap** flips a card on the table, or rotates it in games such as Dominoes that say so.
 - **Circle Pad** moves the table, also while dragging.
-- **B** or **START** opens the menu to add dice and counters, deal again, choose another deck, or
-  leave.
+- **B** or **START** opens the menu to add dice and counters, deal again, choose another deck (the
+  game's or one you saved), or leave.
 
 The game is saved when you leave, and whenever you pause for a moment, to `cgs-3ds/saves` on the SD
 card. Picking the game again continues it. A saved game only fits the exact pack it was played with:
 after converting a game again with changes, a new game is dealt.
+
+## Deck Editor
+
+It makes decks like the Deck Editor of CGS, without printing and sharing. The bottom screen has the deck
+above, and the cards to add below. The top screen shows the selected card. If there are decks to load, it
+starts by listing them.
+
+- **Double tap** a card, or select it and press **A**, to add it to the deck or remove it from there.
+- **Drag** a card into the deck to add it at that place, within the deck to move it, or out to remove it.
+- The **D-Pad** selects cards, also between the deck and the cards below. **L** and **R** turn the pages of
+  the latter. **Y** searches and **X** filters them, as in the Cards Explorer.
+- The **Circle Pad** turns the selected card over (left or right) and scrolls its text (up or down).
+- **START** opens a menu to start a new deck, load or save one, or show the deck in columns or rows.
+- **B** goes back to the main menu. A `*` after the deck's name means it has changes, and you are asked
+  whether to save them before they are lost.
+
+When loading, **A** loads a deck, **X** deletes one of yours, **Y** edits one as text, and **START** writes a
+new one as text. The game's own decks cannot be deleted or replaced; saving one makes your own copy.
+
+Decks are text files in `cgs-3ds/decks/<pack name>/<deck name>.txt` on the SD card, in the format of CGS, so
+they can be copied from and to it. Each line is a card, such as `4 Ace of Spades`, optionally with its
+`[id]`, `(set)` or `<back>`. Cards the game does not have are reported and left out. A deck can have up to
+1000 cards. Only `.txt` decks are supported, which are also the only ones the converter accepts.
+
+Packs converted before 2026-12-31 lack two settings which some games use for decks (`deckFileTxtId` and
+`extras`). The built-in games do not use them.
 
 ## Cards Explorer
 
@@ -221,11 +249,11 @@ objects. Convert the game again to get them.
 
 ## Testing the app
 
-- `app/tests/pack_test.c` tests the pack reader on the PC, including with damaged packs, and
-  `app/tests/table_test.c` the rules of the card table and saved games, and `app/tests/search_test.c`
-  searching. The files say how to run them.
+- `app/tests/pack_test.c` tests the pack reader on the PC, including with damaged packs,
+  `app/tests/table_test.c` the rules of the card table and saved games, `app/tests/search_test.c`
+  searching, and `app/tests/deck_test.c` reading and writing decks. The files say how to run them.
 - `make -C app clean && make -C app SELFTEST=1` builds a version that plays a fixed script with the
   three built-in games, saves screenshots to `cgs-3ds/shot-*.ppm` on the SD card, then exits. Delete
-  `cgs-3ds/selftest`, its saved games and settings, before each run. Run
+  `cgs-3ds/selftest`, its saved games, decks and settings, before each run. Run
   `make -C app clean` again afterwards.
 - **SELECT** in the app shows frame times, image load time and free memory.

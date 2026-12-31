@@ -27,6 +27,8 @@
 #define CLR_GOLD_DARK COLOR(0xA8, 0x86, 0x4A)
 #define CLR_MAROON COLOR(0x66, 0x06, 0x14)
 #define CLR_MAROON_DARK COLOR(0x3C, 0x03, 0x0B)
+#define CLR_GRAY COLOR(0x8A, 0x8A, 0x8A)
+#define CLR_GRAY_DARK COLOR(0x4A, 0x4A, 0x4A)
 #define CLR_BLANK COLOR(0x2E, 0x7D, 0x32)
 
 bool uiInit(void);
@@ -41,6 +43,16 @@ void drawBackground(float width, float top, float height);
 
 // A button with a gold frame, brighter if it is focused. The text may be empty.
 void drawButton(const char *text, float x, float y, float width, float height, bool focused);
+
+// The same, but gray, for what cannot be used.
+void drawDisabledButton(const char *text, float x, float y, float width, float height);
+
+// The title of a menu at the top of the bottom screen, with a button to close it at the right.
+#define TITLE_H 26
+void drawTitleBar(const char *title);
+
+// With an arrow to the left.
+void drawBackButton(float x, float y, float width, float height);
 
 float textWidth(const char *text, float size);
 

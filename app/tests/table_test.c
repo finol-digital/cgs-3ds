@@ -60,6 +60,12 @@ static void testRules(void)
     tableClear(&s_table, &s_layout, 1);
     int deck = tableAddDeck(&s_table, &pack, 0, -8, -4);
     CHECK(deck == 0 && s_table.cardCount == 4 && topCard(0) == 10);
+    const uint32_t list[] = {7, 8};
+    CHECK(tableAddCards(&s_table, list, 0, 5, 5) == -1 && tableAddCards(&s_table, list, TABLE_MAX_CARDS, 5, 5) == -1);
+    static Table other;
+    tableClear(&other, &s_layout, 1);
+    CHECK(tableAddCards(&other, list, 2, 0, 0) == 0 && tableAddCards(&other, list, 1, 5, 5) == 1);
+    CHECK(other.cardCount == 3 && other.stacks[0].count == 2 && other.cards[other.stacks[0].top].card == 7);
     CHECK(tableAddDeck(&s_table, &pack, 1, 0, 0) == -1); // does not fit
     CHECK(tableAddDeck(&s_table, &pack, 2, 0, 0) == -1); // nor does this, even if counts wrap
     CHECK(tableAddDeck(&s_table, &pack, 3, 0, 0) == -1); // empty
@@ -170,6 +176,15 @@ static void testSave(const Pack *pack)
     checkTable(&copy);
     CHECK(restored.deck == PACK_NONE && restored.viewX == 1.5f && restored.viewY == -2);
     CHECK(saveEncode(&copy, &restored, pack, again) == length && memcmp(data, again, length) == 0);
+
+    // Decks of the player are not in the pack. Other numbers have to be.
+    view.deck = SAVE_PLAYER_DECK | 12345;
+    tableClear(&copy, &s_layout, 0);
+    CHECK(saveDecode(&copy, &restored, pack, again, saveEncode(&s_table, &view, pack, again)));
+    CHECK(restored.deck == view.deck);
+    view.deck = pack->deckCount;
+    tableClear(&copy, &s_layout, 0);
+    CHECK(!saveDecode(&copy, &restored, pack, again, saveEncode(&s_table, &view, pack, again)));
 
     // As if the power went out just before the new file was renamed.
     CHECK(rename("table_test.tmp", "table_test.tmp.new") == 0);

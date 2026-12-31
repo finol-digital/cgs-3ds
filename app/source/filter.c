@@ -11,9 +11,8 @@
 #include <strings.h>
 
 #define MAX_WIDGETS 512
-#define HEADER_H 26
 #define BUTTONS_Y 210
-#define VIEW_H (BUTTONS_Y - HEADER_H)
+#define VIEW_H (BUTTONS_Y - TITLE_H)
 #define MARGIN 8
 #define LABEL_H 16
 #define WIDGET_H 24
@@ -392,7 +391,7 @@ FilterResult filterUpdate(const Input *input)
     if (!scrollTouch(&s.scroll, input, s.height - VIEW_H))
         return FILTER_OPEN;
     int x = s.scroll.startX, y = s.scroll.startY;
-    if (y < HEADER_H)
+    if (y < TITLE_H)
         return x >= BOTTOM_W - 40 ? FILTER_CLOSED : FILTER_OPEN;
     if (y >= BUTTONS_Y) {
         if (x >= BOTTOM_W / 2)
@@ -400,7 +399,7 @@ FilterResult filterUpdate(const Input *input)
         s.asking = true;
         return FILTER_OPEN;
     }
-    float contentY = y - HEADER_H + s.scroll.position;
+    float contentY = y - TITLE_H + s.scroll.position;
     for (int i = 0; i < s.count; i++) {
         const Widget *widget = &s.widgets[i];
         if (x >= widget->x && x < widget->x + widget->width && contentY >= widget->y &&
@@ -432,8 +431,8 @@ static void drawLabel(const Widget *widget, float y)
 
 static void drawWidget(const Widget *widget, bool focused)
 {
-    float x = widget->x, y = floorf(HEADER_H + widget->y - s.scroll.position), width = widget->width;
-    if (y >= BUTTONS_Y + LABEL_H || y + WIDGET_H <= HEADER_H)
+    float x = widget->x, y = floorf(TITLE_H + widget->y - s.scroll.position), width = widget->width;
+    if (y >= BUTTONS_Y + LABEL_H || y + WIDGET_H <= TITLE_H)
         return;
     if (widget->first)
         drawLabel(widget, y);
@@ -467,14 +466,11 @@ void filterDrawBottom(void)
     float hidden = s.height - VIEW_H;
     if (hidden > 0) {
         float bar = VIEW_H * VIEW_H / s.height;
-        C2D_DrawRectSolid(BOTTOM_W - 3, HEADER_H + (VIEW_H - bar) * s.scroll.position / hidden, 0.5f, 3, bar,
+        C2D_DrawRectSolid(BOTTOM_W - 3, TITLE_H + (VIEW_H - bar) * s.scroll.position / hidden, 0.5f, 3, bar,
                           CLR_MAROON);
     }
 
-    C2D_DrawRectSolid(0, 0, 0.5f, BOTTOM_W, HEADER_H, CLR_PANEL);
-    C2D_DrawRectSolid(0, HEADER_H - 1, 0.5f, BOTTOM_W, 1, CLR_GOLD_DARK);
-    drawTextCentered("Filter Cards", BOTTOM_W / 2, HEADER_H / 2, 0.55f, CLR_GOLD);
-    drawButton("B", BOTTOM_W - 34, 2, 32, HEADER_H - 5, false);
+    drawTitleBar("Filter Cards");
     C2D_DrawRectSolid(0, BUTTONS_Y, 0.5f, BOTTOM_W, SCREEN_H - BUTTONS_Y, CLR_PANEL);
     drawButton("X: Clear", 2, BUTTONS_Y + 2, BOTTOM_W / 2 - 3, SCREEN_H - BUTTONS_Y - 4, false);
     drawButton("Y: Search", BOTTOM_W / 2 + 1, BUTTONS_Y + 2, BOTTOM_W / 2 - 3, SCREEN_H - BUTTONS_Y - 4, false);

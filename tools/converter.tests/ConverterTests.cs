@@ -18,6 +18,8 @@ public sealed class ConverterTests : IDisposable
             { "name": "tags", "type": "stringList" }
           ],
           "enums": [{ "property": "kind", "values": { "0x1": "Fire", "0x2": "Water" } }],
+          "deckFileTxtId": "id",
+          "extras": [{ "group": "Side", "property": "kind", "value": "Fire" }],
           "deckUrls": [{ "name": "Starter", "url": "https://example.com/Starter.txt" }],
           "gameStartDecks": [{ "name": "Starter", "url": "https://example.com/Starter.txt" }]
         }
@@ -219,6 +221,9 @@ public sealed class ConverterTests : IDisposable
         Assert.Equal("Test Game@example.com", (string?)pack.Meta["id"]);
         Assert.Equal(3, (int)pack.Meta["cardSize"]!["y"]!);
         Assert.Equal(["Starter"], pack.Meta["gameStartDecks"]!.Select(deck => (string?)deck));
+        Assert.Equal("id", (string?)pack.Meta["deckFileTxtId"]);
+        Assert.Equal("Side", (string?)pack.Meta["extras"]![0]!["group"]);
+        Assert.Equal("kind", (string?)pack.Meta["extras"]![0]!["property"]);
         Assert.Equal(0, (int)pack.Meta["images"]!["cardBack"]!);
         Assert.Null(pack.Meta["images"]!["playMat"]);
     }

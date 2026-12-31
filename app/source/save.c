@@ -156,7 +156,7 @@ bool saveDecode(Table *table, SaveView *view, const Pack *pack, const uint8_t *d
 
     const float limitX = table->layout.matWidth, limitY = table->layout.matHeight;
     view->deck = get(&r, 4);
-    if (view->deck != PACK_NONE && view->deck >= pack->deckCount)
+    if (!(view->deck & SAVE_PLAYER_DECK) && view->deck >= pack->deckCount) // also PACK_NONE has that bit
         return false;
     view->viewX = getFloat(&r, limitX);
     view->viewY = getFloat(&r, limitY);

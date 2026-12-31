@@ -86,6 +86,17 @@ int tableAddDeck(Table *table, const Pack *pack, uint32_t deck, float x, float y
     return addStack(table, x, y, 0, first, total);
 }
 
+int tableAddCards(Table *table, const uint32_t *cards, int count, float x, float y)
+{
+    if (count <= 0 || count > TABLE_MAX_CARDS - table->cardCount)
+        return -1;
+    int first = table->cardCount;
+    for (int i = 0; i < count; i++, table->cardCount++)
+        table->cards[table->cardCount] = (TableCard){.card = cards[i], .below = table->cardCount + 1};
+    table->cards[table->cardCount - 1].below = -1;
+    return addStack(table, x, y, 0, first, count);
+}
+
 void tableShuffle(Table *table, int stack)
 {
     TableStack *s = &table->stacks[stack];

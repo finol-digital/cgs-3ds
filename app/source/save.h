@@ -8,9 +8,12 @@
 
 #define SAVE_MAX_SIZE (64 + TABLE_MAX_CARDS * (7 + 16 + 2) + TABLE_MAX_ITEMS * 12)
 
+// Set in the number of a deck that is not in the pack, but a file of the player (decks.h).
+#define SAVE_PLAYER_DECK 0x80000000u
+
 // What there is to save besides the table.
 typedef struct {
-    uint32_t deck; // the one chosen by the player, or PACK_NONE for the game's starting decks
+    uint32_t deck; // decksId() of the one chosen by the player, or PACK_NONE for the game's starting decks
     float viewX, viewY;
 } SaveView;
 

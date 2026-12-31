@@ -9,6 +9,7 @@
 #define GAME_TEXT 64
 #define GAME_MAX_PROPERTIES 64
 #define GAME_MAX_START_DECKS 8
+#define GAME_MAX_EXTRAS 32
 
 typedef enum { PROPERTY_TEXT, PROPERTY_INTEGER, PROPERTY_BOOLEAN, PROPERTY_ENUM, PROPERTY_OBJECT } PropertyType;
 
@@ -29,14 +30,25 @@ typedef struct {
     uint32_t emptyFlag; // of the choice for no value
 } GameProperty;
 
+// Cards with this value of a property are listed apart from the main deck.
+typedef struct {
+    char group[GAME_TEXT], value[GAME_TEXT];
+    uint32_t property;
+} GameExtra;
+
 typedef struct {
     Pack pack;
-    char name[GAME_TEXT];
+    char name[GAME_TEXT], originalName[GAME_TEXT]; // the latter not translated
     float cardWidth, cardHeight; // inches
     uint32_t cardBack;           // image
     uint32_t propertyCount;
     GameProperty properties[GAME_MAX_PROPERTIES];
     bool cardNameIsUnique; // more cards of the same name are reprints
+
+    // How decks are saved
+    bool deckIdIsSet; // cards with the same name are told apart by set, instead of by id
+    int extraCount;
+    GameExtra extras[GAME_MAX_EXTRAS];
 
     float matWidth, matHeight, gridX, gridY; // inches
     float rotation;                          // degrees that turning a card adds

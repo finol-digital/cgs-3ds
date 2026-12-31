@@ -58,6 +58,9 @@ int tableDeckSize(const Pack *pack, uint32_t deck);
 // the deck is empty or does not fit.
 int tableAddDeck(Table *table, const Pack *pack, uint32_t deck, float x, float y);
 
+// The same with a list of cards of the pack.
+int tableAddCards(Table *table, const uint32_t *cards, int count, float x, float y);
+
 void tableShuffle(Table *table, int stack);
 void tableFlipTop(Table *table, int stack);
 void tableTurnOver(Table *table, int stack); // the whole stack, so its bottom card ends up on top

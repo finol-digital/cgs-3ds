@@ -10,7 +10,7 @@
 #define MENU_DIR "sdmc:/cgs-3ds" // where the packs are
 #define MENU_PATH 256
 
-typedef enum { MENU_NONE, MENU_PLAY, MENU_BROWSE, MENU_GAMES } MenuChoice;
+typedef enum { MENU_NONE, MENU_PLAY, MENU_BROWSE, MENU_EDIT, MENU_GAMES } MenuChoice;
 
 // Looks for packs, and loads images for the menu.
 void menuFindGames(void);

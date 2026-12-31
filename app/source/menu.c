@@ -17,12 +17,13 @@
 #define MAX_GAMES 64
 
 #define CARD_SPACING 128 // from one card to the next
-#define CARD_Y 88        // center
+#define CARD_Y 76        // center
 #define CARD_W 100       // the selected card fits this
-#define CARD_H 136
+#define CARD_H 128
 #define SIDE_SCALE 0.68f // of the cards next to it
-#define BUTTON_Y 176
-#define BUTTON_H 36
+#define BUTTON_Y 152 // two rows
+#define BUTTON_H 29
+#define ROW_H 32
 #define FOOTER_Y 216
 #define TAP_DISTANCE 6
 #define SWIPE_DISTANCE 24
@@ -198,12 +199,12 @@ static void step(int direction)
 
 static MenuChoice tap(int x, int y)
 {
-    if (y >= BUTTON_Y && y < BUTTON_Y + BUTTON_H)
-        return x < BOTTOM_W / 2 ? MENU_BROWSE : MENU_PLAY;
     if (y >= FOOTER_Y)
         return MENU_GAMES;
+    if (y >= BUTTON_Y + ROW_H)
+        return x < BOTTOM_W / 2 ? MENU_BROWSE : MENU_NONE; // multiplayer is not available yet
     if (y >= BUTTON_Y)
-        return MENU_NONE;
+        return x < BOTTOM_W / 2 ? MENU_EDIT : MENU_PLAY;
     if (abs(x - BOTTOM_W / 2) <= CARD_W / 2)
         return MENU_PLAY;
     step(x < BOTTOM_W / 2 ? -1 : 1);
@@ -250,16 +251,15 @@ static MenuChoice updateTouch(const Input *input)
 
 MenuChoice menuUpdate(const Input *input)
 {
-    if (input->down & KEY_X) {
-        menuFindGames();
-        return MENU_NONE;
-    }
     if (input->down & KEY_START) {
         s_touch.active = false;
         return MENU_GAMES;
     }
-    if (s_count == 0)
+    if (s_count == 0) {
+        if (input->down & KEY_Y) // as in Games Management
+            menuFindGames();
         return MENU_NONE;
+    }
 
     MenuChoice choice = updateTouch(input);
     if (!s_touch.active) {
@@ -277,6 +277,8 @@ MenuChoice menuUpdate(const Input *input)
         choice = MENU_PLAY;
     else if (input->down & KEY_Y)
         choice = MENU_BROWSE;
+    else if (input->down & KEY_X)
+        choice = MENU_EDIT;
     if (choice != MENU_NONE)
         s_touch.active = false;
     return choice;
@@ -312,7 +314,7 @@ void menuDrawTop(void)
     if (s_count == 0) {
         drawText("Card Game Simulator", 20, 20, 0.9f, CLR_GOLD, 0);
         drawText("No games found. Send a game pack with CGS Receiver, or copy it to the cgs-3ds "
-                 "folder on the SD card. Then press X.",
+                 "folder on the SD card. Then press Y.",
                  20, 70, 0.6f, CLR_TEXT, TOP_W - 40);
     } else {
         menuDrawCover(s_selected);
@@ -321,7 +323,7 @@ void menuDrawTop(void)
         C2D_DrawRectSolid(0, 180, 0.5f, TOP_W, 36, CLR_MAROON_DARK);
         drawTextCentered(s_message, TOP_W / 2, 198, 0.55f, CLR_TEXT);
     }
-    drawText("X: refresh   START: games", 8, 219, 0.45f, CLR_GOLD_DARK, 0);
+    drawText("START: games", 8, 219, 0.45f, CLR_GOLD_DARK, 0);
     drawTextRight("VERSION " APP_VERSION, TOP_W - 8, 226, 0.45f, CLR_GOLD_DARK);
 }
 
@@ -365,8 +367,11 @@ void menuDrawBottom(void)
         drawTextCentered("R", BOTTOM_W - 10, 10, 0.45f, CLR_GOLD_DARK);
     }
 
-    drawButton("Y: Cards Explorer", 2, BUTTON_Y, BOTTOM_W / 2 - 3, BUTTON_H, false);
-    drawButton("A: Single-player", BOTTOM_W / 2 + 1, BUTTON_Y, BOTTOM_W / 2 - 3, BUTTON_H, false);
+    const float width = BOTTOM_W / 2 - 3, right = BOTTOM_W / 2 + 1;
+    drawButton("X: Deck Editor", 2, BUTTON_Y, width, BUTTON_H, false);
+    drawButton("A: Single-player", right, BUTTON_Y, width, BUTTON_H, false);
+    drawButton("Y: Cards Explorer", 2, BUTTON_Y + ROW_H, width, BUTTON_H, false);
+    drawDisabledButton("B: Multiplayer", right, BUTTON_Y + ROW_H, width, BUTTON_H); // not available yet
     C2D_DrawRectangle(0, FOOTER_Y, 0.5f, BOTTOM_W, SCREEN_H - FOOTER_Y, CLR_GOLD, CLR_GOLD, CLR_GOLD_DARK,
                       CLR_GOLD_DARK);
     drawTextCentered(s_games[s_selected].cover.name, BOTTOM_W / 2, (FOOTER_Y + SCREEN_H) / 2, 0.55f, CLR_MAROON);

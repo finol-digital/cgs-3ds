@@ -109,6 +109,29 @@ void drawButton(const char *text, float x, float y, float width, float height, b
         drawTextCentered(text, x + width / 2, y + height / 2, 0.5f, CLR_TEXT);
 }
 
+void drawDisabledButton(const char *text, float x, float y, float width, float height)
+{
+    C2D_DrawRectSolid(x, y, 0.5f, width, height, CLR_GRAY);
+    C2D_DrawRectSolid(x + 1, y + 1, 0.5f, width - 2, height - 2, CLR_GRAY_DARK);
+    drawTextCentered(text, x + width / 2, y + height / 2, 0.5f, CLR_GRAY);
+}
+
+void drawTitleBar(const char *title)
+{
+    C2D_DrawRectSolid(0, 0, 0.5f, BOTTOM_W, TITLE_H, CLR_PANEL);
+    C2D_DrawRectSolid(0, TITLE_H - 1, 0.5f, BOTTOM_W, 1, CLR_GOLD_DARK);
+    drawTextCentered(title, BOTTOM_W / 2, TITLE_H / 2, 0.55f, CLR_GOLD);
+    drawButton("B", BOTTOM_W - 34, 2, 32, TITLE_H - 5, false);
+}
+
+void drawBackButton(float x, float y, float width, float height)
+{
+    drawButton("", x, y, width, height, false);
+    float left = x + width / 2 - 10, middle = y + height / 2;
+    C2D_DrawTriangle(left, middle, CLR_TEXT, left + 9, middle - 7, CLR_TEXT, left + 9, middle + 7, CLR_TEXT, 0.5f);
+    C2D_DrawRectSolid(left + 8, middle - 2, 0.5f, 11, 4, CLR_TEXT);
+}
+
 // The width of a character at size 1.
 static float characterWidth(u32 character)
 {

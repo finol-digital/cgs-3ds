@@ -8,9 +8,8 @@
 #include <math.h>
 #include <string.h>
 
-#define HEADER_H 26
 #define BUTTONS_Y 210
-#define VIEW_H (BUTTONS_Y - HEADER_H)
+#define VIEW_H (BUTTONS_Y - TITLE_H)
 #define MARGIN 8
 #define ROW_H 36
 #define BUTTON_H 30
@@ -48,15 +47,24 @@ static GamesResult ask(void)
     return GAMES_OPEN;
 }
 
+static void refresh(void)
+{
+    menuFindGames();
+    gamesOpen();
+}
+
 static GamesResult tap(int x, int y)
 {
-    if (y < HEADER_H)
+    if (y < TITLE_H)
         return x >= BOTTOM_W - 40 ? GAMES_CLOSED : GAMES_OPEN;
-    if (menuCount() == 0)
+    int button = y >= BUTTONS_Y ? x * 3 / BOTTOM_W : -1;
+    if (button == 1)
+        refresh();
+    if (button == 1 || menuCount() == 0)
         return GAMES_OPEN;
-    if (y >= BUTTONS_Y)
-        return x < BOTTOM_W / 2 ? ask() : GAMES_SELECT;
-    int row = floorf((y - HEADER_H - MARGIN / 2 + s.scroll.position) / ROW_H);
+    if (button >= 0)
+        return button == 0 ? ask() : GAMES_SELECT;
+    int row = floorf((y - TITLE_H - MARGIN / 2 + s.scroll.position) / ROW_H);
     if (row < 0 || row >= menuCount())
         return GAMES_OPEN;
     if (row == s.focus)
@@ -67,6 +75,8 @@ static GamesResult tap(int x, int y)
 
 GamesResult gamesUpdate(const Input *input)
 {
+    if (input->down & KEY_Y)
+        refresh();
     int count = menuCount();
     if (s.focus >= count) // the last one was deleted
         s.focus = count > 0 ? count - 1 : 0;
@@ -113,8 +123,8 @@ void gamesDrawBottom(void)
     if (count == 0)
         drawTextCentered("No games found", BOTTOM_W / 2, 110, 0.55f, CLR_TEXT);
     for (int i = 0; i < count; i++) {
-        float y = floorf(HEADER_H + MARGIN + i * ROW_H - s.scroll.position);
-        if (y >= BUTTONS_Y || y + BUTTON_H <= HEADER_H)
+        float y = floorf(TITLE_H + MARGIN + i * ROW_H - s.scroll.position);
+        if (y >= BUTTONS_Y || y + BUTTON_H <= TITLE_H)
             continue;
         bool current = i == menuSelected();
         drawButton("", MARGIN, y, BOTTOM_W - 2 * MARGIN, BUTTON_H, i == s.focus);
@@ -126,23 +136,19 @@ void gamesDrawBottom(void)
     float hidden = hiddenHeight();
     if (hidden > 0) {
         float bar = VIEW_H * VIEW_H / (hidden + VIEW_H);
-        C2D_DrawRectSolid(BOTTOM_W - 3, HEADER_H + (VIEW_H - bar) * s.scroll.position / hidden, 0.5f, 3, bar,
+        C2D_DrawRectSolid(BOTTOM_W - 3, TITLE_H + (VIEW_H - bar) * s.scroll.position / hidden, 0.5f, 3, bar,
                           CLR_MAROON);
     }
 
-    C2D_DrawRectSolid(0, 0, 0.5f, BOTTOM_W, HEADER_H, CLR_PANEL);
-    C2D_DrawRectSolid(0, HEADER_H - 1, 0.5f, BOTTOM_W, 1, CLR_GOLD_DARK);
-    drawTextCentered("Games Management", BOTTOM_W / 2, HEADER_H / 2, 0.55f, CLR_GOLD);
-    drawButton("B", BOTTOM_W - 34, 2, 32, HEADER_H - 5, false);
+    drawTitleBar("Games Management");
     C2D_DrawRectSolid(0, BUTTONS_Y, 0.5f, BOTTOM_W, SCREEN_H - BUTTONS_Y, CLR_PANEL);
-    if (count > 0) {
-        float height = SCREEN_H - BUTTONS_Y - 4;
-        drawButton("X: Delete", 2, BUTTONS_Y + 2, BOTTOM_W / 2 - 3, height, false);
-        drawButton("A: Select", BOTTOM_W / 2 + 1, BUTTONS_Y + 2, BOTTOM_W / 2 - 3, height, false);
-    }
+    static const char *const buttons[] = {"X: Delete", "Y: Refresh", "A: Select"};
+    for (int i = 0; i < 3; i++)
+        if (count > 0 || i == 1)
+            drawButton(buttons[i], i * 107 + 1, BUTTONS_Y + 2, 104, SCREEN_H - BUTTONS_Y - 4, false);
     if (s.asking) {
         char text[GAME_TEXT + 16];
         snprintf(text, sizeof text, "Delete %s?", menuName(s.focus));
-        drawQuestion(text, "Its saved table is deleted too.");
+        drawQuestion(text, "Its table and your decks are deleted too.");
     }
 }

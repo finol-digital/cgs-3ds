@@ -2,6 +2,7 @@
 
 #include "play.h"
 
+#include "decks.h"
 #include "save.h"
 #include "ui.h"
 
@@ -49,13 +50,17 @@ static struct {
     float handW, handH; // card size in the hand
     Selection selected;
 
-    u32 deck;   // the one chosen by the player, or PACK_NONE for the starting decks
+    u32 deck;   // decksId() of the one chosen by the player, or PACK_NONE for the starting decks
     char notice[96]; // shown until the next button or touch
     int rollFrames, rollItem;
 
     Menu menu;
     int menuRow;
     Scroll menuScroll;
+
+    const char *deckFolder;
+    DeckEntry decks[DECKS_MAX]; // to choose from
+    int deckCount;
 
     char savePath[256];
     size_t savedLength; // what the file holds, to not write the same again
@@ -237,19 +242,46 @@ static TableLayout gameLayout(void)
                          game->gridX,     game->gridY};
 }
 
+static void findDecks(void)
+{
+    s.deckCount = decksFind(s.game, s.deckFolder, s.decks);
+}
+
+static const char *loadFile(u32 id, Deck *deck, DeckMissing *missing)
+{
+    findDecks();
+    for (int i = 0; i < s.deckCount; i++)
+        if (decksId(&s.decks[i]) == id)
+            return decksLoad(s.game, s.deckFolder, &s.decks[i], deck, missing);
+    return "This deck is no longer on the SD card";
+}
+
 // Starts over with the deck, or with the starting decks if it is PACK_NONE. Returns NULL, or a
 // message; the table is unchanged then.
 static const char *deal(u32 deck)
 {
     const Game *game = s.game;
+    static Deck chosen;
+    static DeckMissing missing;
+    bool isFile = deck != PACK_NONE && (deck & SAVE_PLAYER_DECK);
     int count = deck == PACK_NONE ? game->startDeckCount : 1, total = 0;
     const u32 *decks = deck == PACK_NONE ? game->startDecks : &deck;
+    if (count == 0)
+        return "This game has no starting deck";
+    if (isFile) {
+        const char *error = loadFile(deck, &chosen, &missing);
+        if (error)
+            return error;
+    }
     for (int i = 0; i < count; i++) {
-        int size = tableDeckSize(&game->pack, decks[i]);
+        int size = isFile ? chosen.count : tableDeckSize(&game->pack, decks[i]);
         total += size;
         if (size == 0 || total > TABLE_MAX_CARDS)
             return "This deck is empty or too large";
     }
+    if (isFile && (missing.count > 0 || missing.excess > 0))
+        snprintf(s.notice, sizeof s.notice, "%d cards of this deck are missing, and %d did not fit", missing.count,
+                 missing.excess);
 
 #ifdef SELFTEST
     u64 seed = 1;
@@ -271,8 +303,10 @@ static const char *deal(u32 deck)
             x = left;
             y += layout.cardHeight + layout.gridY;
         }
-        int stack = tableAddDeck(&s.table, &game->pack, decks[i], ceilf(x / layout.gridX) * layout.gridX,
-                                 fminf(ceilf(y / layout.gridY) * layout.gridY, layout.matHeight / 2));
+        float gridX = ceilf(x / layout.gridX) * layout.gridX;
+        float gridY = fminf(ceilf(y / layout.gridY) * layout.gridY, layout.matHeight / 2);
+        int stack = isFile ? tableAddCards(&s.table, chosen.cards, chosen.count, gridX, gridY)
+                           : tableAddDeck(&s.table, &game->pack, decks[i], gridX, gridY);
         tableShuffle(&s.table, stack);
         x += layout.cardWidth + 2 * layout.gridX;
     }
@@ -286,10 +320,11 @@ static const char *deal(u32 deck)
     return NULL;
 }
 
-const char *playStart(const Game *game, const char *savePath)
+const char *playStart(const Game *game, const char *savePath, const char *deckFolder)
 {
     memset(&s, 0, sizeof s);
     s.game = game;
+    s.deckFolder = deckFolder;
     s.sinceTap = DOUBLE_TAP_FRAMES;
     snprintf(s.savePath, sizeof s.savePath, "%s", savePath);
     s.scale = fminf(TABLE_CARD_W / game->cardWidth, TABLE_CARD_H / game->cardHeight);
@@ -305,8 +340,16 @@ const char *playStart(const Game *game, const char *savePath)
         moveView(view.viewX, view.viewY);
         return NULL;
     }
-    if (game->startDeckCount == 0)
-        return "This game has no deck to play with. Press Y to browse its cards.";
+    if (game->startDeckCount == 0) {
+        // Choose one of the player's.
+        findDecks();
+        if (s.deckCount == 0)
+            return "This game has no deck. Press X to make one.";
+        tableClear(&s.table, &layout, 0);
+        s.deck = PACK_NONE;
+        s.menu = DECK_MENU;
+        return NULL;
+    }
     const char *error = deal(PACK_NONE);
     if (!error && saveExists(savePath))
         snprintf(s.notice, sizeof s.notice, "The saved game does not fit this version of the game pack");
@@ -552,13 +595,12 @@ static void updateTouch(const Input *input)
 
 static int menuRows(void)
 {
-    return s.menu == DECK_MENU ? (int)s.game->pack.deckCount : MAIN_ROWS;
+    return s.menu == DECK_MENU ? s.deckCount : MAIN_ROWS;
 }
 
 static const char *menuText(int row)
 {
-    const Pack *pack = &s.game->pack;
-    return s.menu == DECK_MENU ? packDeckName(pack, row) : s_mainRows[row];
+    return s.menu == DECK_MENU ? decksTitle(s.game, &s.decks[row]) : s_mainRows[row];
 }
 
 // Centered if it is short.
@@ -579,13 +621,16 @@ static bool chooseRow(int row)
 {
     const char *error = NULL;
     if (s.menu == DECK_MENU) {
-        error = deal(row);
+        error = deal(decksId(&s.decks[row]));
     } else {
         switch (row) {
         case ADD_DIE: addItem(6, 6); break;
         case ADD_COUNTER: addItem(0, 0); break;
         case DEAL_AGAIN: error = deal(s.deck); break;
-        case OTHER_DECK: openMenu(DECK_MENU); return true;
+        case OTHER_DECK:
+            findDecks();
+            openMenu(DECK_MENU);
+            return true;
         case LEAVE:
             // If saving fails, say so once before leaving anyway.
             if (playSave() || s.saveFailed)

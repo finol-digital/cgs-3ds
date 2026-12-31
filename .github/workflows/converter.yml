@@ -42,3 +42,6 @@ jobs:
           cc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
             -o search_test app/tests/search_test.c app/source/{search,text}.c
           ./search_test
+          cc -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -o deck_test app/tests/deck_test.c app/source/{deck,decks,text,pack,save,table}.c -lm
+          ./deck_test packs/*.cgspack

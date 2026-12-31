@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 //
 // Switches between the main menu (menu.c), the card table (play.c), and the cards of a game
-// (explorer.c).
+// (explorer.c) or its decks (editor.c).
 
+#include "decks.h"
+#include "editor.h"
 #include "explorer.h"
 #include "games.h"
 #include "game.h"
@@ -19,16 +21,21 @@
 #ifdef SELFTEST
 #define SAVE_DIR MENU_DIR "/selftest" // away from real games
 #define SETTINGS SAVE_DIR "/settings.json"
+#define DECKS_DIR SAVE_DIR "/decks"
 #else
 #define SAVE_DIR MENU_DIR "/saves"
 #define SETTINGS MENU_DIR "/settings.json"
+#define DECKS_DIR MENU_DIR "/decks"
 #endif
+
+typedef enum { TABLE, EXPLORER, EDITOR } Screen;
 
 typedef struct {
     bool stats;
-    bool open;    // whether a game is
-    bool playing; // at the table, instead of browsing the cards
+    bool open; // whether a game is
+    Screen screen; // of the open game
     bool managing; // the games, over the main menu or the Cards Explorer
+    char decks[MENU_PATH]; // folder of the open game's decks
     Game game;
 } App;
 
@@ -40,18 +47,29 @@ static void gamePaths(int game, char path[MENU_PATH], char save[MENU_PATH])
     snprintf(save, MENU_PATH, SAVE_DIR "/%.200s.save", menuFile(game));
 }
 
-static void openGame(App *app, bool play)
+static void decksPath(int game, char path[MENU_PATH])
+{
+    snprintf(path, MENU_PATH, DECKS_DIR "/%.200s", menuFile(game));
+}
+
+static void openGame(App *app, Screen screen)
 {
     char path[MENU_PATH], save[MENU_PATH];
     gamePaths(menuSelected(), path, save);
+    decksPath(menuSelected(), app->decks);
     const char *error = gameOpen(&app->game, path, settingsLanguage());
-    if (!error && (error = play ? playStart(&app->game, save) : explorerOpen(&app->game)))
-        gameClose(&app->game);
+    if (!error) {
+        error = screen == TABLE    ? playStart(&app->game, save, app->decks)
+                : screen == EDITOR ? editorOpen(&app->game, app->decks)
+                                   : explorerOpen(&app->game);
+        if (error)
+            gameClose(&app->game);
+    }
     menuSetMessage(error ? error : "");
     if (error)
         return;
     app->open = true;
-    app->playing = play;
+    app->screen = screen;
     imagesSetPack(&app->game.pack);
 }
 
@@ -59,8 +77,10 @@ static void closeGame(App *app)
 {
     if (!app->open)
         return;
-    if (app->playing)
+    if (app->screen == TABLE)
         playSave(); // does nothing if it was saved already
+    else if (app->screen == EDITOR)
+        editorClose();
     else
         explorerClose();
     menuLoadImages(); // stops using the pack
@@ -95,18 +115,21 @@ static void selectGame(App *app, int game)
     closeGame(app);
     menuSelect(game);
     if (browsing)
-        openGame(app, false); // if this fails, the main menu says why
+        openGame(app, EXPLORER); // if this fails, the main menu says why
 }
 
 static void deleteGame(App *app, int game)
 {
-    char path[MENU_PATH], save[MENU_PATH];
+    char path[MENU_PATH], save[MENU_PATH], decks[MENU_PATH];
     gamePaths(game, path, save);
+    decksPath(game, decks);
     if (game == menuSelected())
         closeGame(app);
     bool deleted = remove(path) == 0;
-    if (deleted)
+    if (deleted) {
         remove(save); // there may be none
+        decksDeleteAll(decks);
+    }
     menuFindGames();
     menuSetMessage(deleted ? "" : "The game could not be deleted");
     if (!deleted)
@@ -167,6 +190,7 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
     static Stats stats;
     mkdir(MENU_DIR, 0777);
     mkdir(SAVE_DIR, 0777);
+    mkdir(DECKS_DIR, 0777);
     settingsLoad(SETTINGS);
     menuFindGames();
     while (aptMainLoop()) {
@@ -176,8 +200,11 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
             app->stats = !app->stats;
         if (app->managing) {
             updateGames(app, &input);
-        } else if (app->open && app->playing) {
+        } else if (app->open && app->screen == TABLE) {
             if (!playUpdate(&input))
+                closeGame(app);
+        } else if (app->open && app->screen == EDITOR) {
+            if (!editorUpdate(&input))
                 closeGame(app);
         } else if (app->open) {
             ExplorerResult result = explorerUpdate(&input);
@@ -190,7 +217,7 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
             if (choice == MENU_GAMES)
                 manageGames(app);
             else if (choice != MENU_NONE)
-                openGame(app, choice == MENU_PLAY);
+                openGame(app, choice == MENU_PLAY ? TABLE : choice == MENU_EDIT ? EDITOR : EXPLORER);
         }
         updateStats(&stats);
 
@@ -202,8 +229,10 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
         C2D_SceneBegin(top);
         if (app->managing)
             gamesDrawTop();
-        else if (app->open && app->playing)
+        else if (app->open && app->screen == TABLE)
             playDrawTop();
+        else if (app->open && app->screen == EDITOR)
+            editorDrawTop();
         else if (app->open)
             explorerDrawTop();
         else
@@ -217,8 +246,10 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
         C2D_SceneBegin(bottom);
         if (app->managing)
             gamesDrawBottom();
-        else if (app->open && app->playing)
+        else if (app->open && app->screen == TABLE)
             playDrawBottom();
+        else if (app->open && app->screen == EDITOR)
+            editorDrawBottom();
         else if (app->open)
             explorerDrawBottom();
         else
