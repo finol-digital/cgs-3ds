@@ -243,7 +243,7 @@ void deckLoadDrawTop(void)
         drawTextCentered(s.message, TOP_W / 2, 192, 0.55f, CLR_TEXT);
     }
     C2D_DrawRectSolid(0, 214, 0.5f, TOP_W, SCREEN_H - 214, CLR_PANEL);
-    drawTextCentered("A: load   X: delete   Y: edit as text   START: write a new one   B: close", TOP_W / 2, 227, 0.42f,
+    drawTextCentered("START: write a new one   Y: edit as text   X: delete   A: load   B: close", TOP_W / 2, 227, 0.42f,
                      CLR_GOLD_DARK);
 }
 
