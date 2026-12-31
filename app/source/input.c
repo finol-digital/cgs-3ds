@@ -440,7 +440,8 @@ static const Step s_script[] = {
     {.name = "hand-played", .keys = KEY_A},
     {.name = "zone-selected", .x = 185, .y = 68},
     {.name = "tapped", .x = 182, .y = 10}, // the button
-    {.name = "", .keys = KEY_START},
+    {.name = "tapped-deselected", .keys = KEY_B},
+    {.name = "table-menu-b", .keys = KEY_B},
     {.name = "die", .x = 90, .y = 129},
     {.name = "die-list", .keys = KEY_X},
     {.name = "", .keys = KEY_DOWN},

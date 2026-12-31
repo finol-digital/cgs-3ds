@@ -450,8 +450,8 @@ static void drawItemClose(const TableItem *item)
     drawText(text, 20, 28, 0.7f, CLR_TEXT, 0);
     snprintf(text, sizeof text, "%d", item->value);
     drawTextCentered(rolling ? "..." : text, TOP_W / 2, 114, 2.6f, CLR_TEXT);
-    drawText(item->sides ? "A or double tap: roll   Y: next value\nX: more   START: menu"
-                         : "A: add 1   Y: subtract 1   Hold L: by 10\nX: more   START: menu",
+    drawText(item->sides ? "A or double tap: roll   Y: next value\nX: more   B: deselect   START: menu"
+                         : "A: add 1   Y: subtract 1   Hold L: by 10\nX: more   B: deselect   START: menu",
              20, 196, 0.5f, CLR_DIM, 0);
 }
 
@@ -493,12 +493,12 @@ void playDrawClose(void)
 
     const char *help;
     if (g_play.selected.place == HAND)
-        help = "A: play\nY: play face down\nX: more   START: menu";
+        help = "A: play\nY: play face down   X: more\nB: deselect   START: menu";
     else if (g_play.selected.place == VIEWED)
         help = "A: take into hand\nX: more   B: close\nDrag down: take out";
     else if (count > 1)
-        help = "A: draw   R: shuffle\nY: flip top card   X: more\nHold, then drag: move all\nDouble tap: view cards\nSTART: menu";
+        help = "A: draw   R: shuffle\nY: flip top card   X: more\nHold, then drag: move all\nDouble tap: view cards\nB: deselect   START: menu";
     else
-        help = "A: take into hand\nY: flip   R: rotate   X: more\nSTART: menu";
+        help = "A: take into hand\nY: flip   R: rotate   X: more\nB: deselect   START: menu";
     drawText(help, textX, count > 1 ? 168 : 194, 0.42f, CLR_DIM, 0);
 }

@@ -1563,10 +1563,9 @@ bool playUpdate(const Input *input)
     if (input->down & KEY_START) {
         openMenu();
     } else if (input->down & KEY_B) {
-        if (g_play.viewing) {
+        if (g_play.viewing || g_play.selected.place != NOTHING) {
             g_play.viewing = 0;
-            if (g_play.selected.place == VIEWED)
-                g_play.selected = (Selection){NOTHING, 0};
+            g_play.selected = (Selection){NOTHING, 0};
         } else {
             openMenu();
         }
@@ -1627,7 +1626,7 @@ static void drawHelp(void)
         {"Y", "flip it, or play it face down   L + Y: flip all"},
         {"X", "everything else that can be done with it"},
         {"R", "shuffle a stack, or turn a card"},
-        {"START or B", "the menu"},
+        {"B", "deselect, or the menu   START: the menu"},
     };
     drawBackground(TOP_W, 0, SCREEN_H);
     drawText("How to play", 16, 8, 0.65f, CLR_GOLD, 0);
