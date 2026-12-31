@@ -14,8 +14,8 @@
 #include <string.h>
 
 #define BACK_W 34
-#define BUTTON_W 40 // New, Load and Save, at the right of the title bar
-#define BUTTONS_X (BOTTOM_W - 3 * BUTTON_W)
+#define MENU_W 60 // the button at the right of the title bar
+#define MENU_X (BOTTOM_W - MENU_W)
 #define DECK_Y TITLE_H
 #define DECK_H 114
 #define DECK_BOTTOM (DECK_Y + DECK_H)
@@ -390,6 +390,12 @@ static bool chooseRow(int row)
     return true;
 }
 
+static void openMenu(void)
+{
+    s.dialog = MENU;
+    s.menuRow = 0;
+}
+
 static float menuTop(void)
 {
     return (SCREEN_H - MENU_ROWS * ROW_H) / 2;
@@ -433,8 +439,10 @@ static bool updateDialog(const Input *input)
         }
         break;
     case MISSING:
-        if (input->down & (KEY_A | KEY_B | KEY_TOUCH))
+        if (input->down & (KEY_A | KEY_B | KEY_TOUCH)) {
             s.dialog = NO_DIALOG;
+            return perform(s.pending);
+        }
         break;
     case NO_DIALOG:
         break;
@@ -471,8 +479,15 @@ static bool updateSaving(const Input *input)
     strcpy(s.deck.name, deckTextName());
     strcpy(s.file, s.deck.name);
     s.builtIn = PACK_NONE;
-    markSaved();
     say("The deck was saved");
+    const char *edited = deckTextEdited();
+    if (edited) {
+        deckRead(&s.deck, s.game, edited, &s.missing);
+        showLoaded();
+        if (s.dialog == MISSING)
+            return true; // the pending action follows it
+    }
+    markSaved();
     return perform(s.pending);
 }
 
@@ -484,10 +499,7 @@ static bool tapBars(void)
     if (s.startY < TITLE_H) {
         if (x < BACK_W)
             return request(LEAVE);
-        if (x >= BUTTONS_X)
-            return chooseRow((x - BUTTONS_X) / BUTTON_W); // the first rows of the menu
-        s.dialog = MENU;
-        s.menuRow = 0;
+        openMenu();
     } else if (s.startY >= BAR_Y && s.startY < RESULTS_Y) {
         if (x >= BAR_W)
             turnPage(x < (BAR_W + BOTTOM_W) / 2 ? -1 : 1);
@@ -640,8 +652,7 @@ bool editorUpdate(const Input *input)
     if (input->down & KEY_B)
         return request(LEAVE);
     if (input->down & KEY_START) {
-        s.dialog = MENU;
-        s.menuRow = 0;
+        openMenu();
     } else if (input->down & KEY_X) {
         finderFilter(&s.finder);
     } else if (input->down & KEY_Y) {
@@ -662,9 +673,7 @@ bool editorUpdate(const Input *input)
     u32 card = selectedCard();
     if (card != PACK_NONE) {
         cardViewShow(&s.view, s.game, card);
-        if (input->down & (KEY_CPAD_LEFT | KEY_CPAD_RIGHT))
-            cardViewTurn(&s.view);
-        cardViewScroll(&s.view, input);
+        cardViewUpdate(&s.view, input);
     }
     return true;
 }
@@ -684,8 +693,8 @@ void editorDrawTop(void)
         u32 card = s.dragging ? s.dragCard : selectedCard();
         if (card != PACK_NONE) {
             cardViewShow(&s.view, s.game, card);
-            cardViewDraw(&s.view, s.inDeck ? "A: remove   Y: search   X: filter\nCircle Pad: turn over   START: menu"
-                                           : "A: add   Y: search   X: filter\nCircle Pad: turn over   START: menu");
+            cardViewDraw(&s.view, s.inDeck ? "A: remove   Y: search   X: filter\nCircle Pad: flip   START: menu"
+                                           : "A: add   Y: search   X: filter\nCircle Pad: flip   START: menu");
         } else {
             drawText("No cards found", 20, 20, 0.7f, CLR_GOLD, 0);
             drawText("Y: search   X: filter   START: menu   B: main menu", 20, 212, 0.5f, CLR_GOLD_DARK, 0);
@@ -759,7 +768,7 @@ static void drawTop(void)
     drawBackButton(1, 1, BACK_W - 2, TITLE_H - 3);
     char count[8], name[DECK_NAME * 2];
     snprintf(count, sizeof count, "%d", s.deck.count);
-    float right = BUTTONS_X - 6, middle = TITLE_H / 2 - 1;
+    float right = MENU_X - 6, middle = TITLE_H / 2 - 1;
     drawTextRight(count, right, middle, 0.5f, CLR_TEXT);
     const char *title = s.builtIn == PACK_NONE ? s.deck.name : packDeckName(&s.game->pack, s.builtIn);
     // The star has to stay visible after a long name.
@@ -768,9 +777,7 @@ static void drawTop(void)
     drawTextFit(name, BACK_W + 4, middle, 0.5f, CLR_GOLD, room - star);
     if (s.changed)
         drawTextFit("*", BACK_W + 4 + fminf(textWidth(name, 0.5f), room - star), middle, 0.5f, CLR_GOLD, 20);
-    static const char *const buttons[] = {"New", "Load", "Save"};
-    for (int i = 0; i < 3; i++)
-        drawButton(buttons[i], BUTTONS_X + i * BUTTON_W + 1, 1, BUTTON_W - 2, TITLE_H - 3, false);
+    drawButton("Menu", MENU_X + 1, 1, MENU_W - 2, TITLE_H - 3, false);
 }
 
 static void drawResults(void)

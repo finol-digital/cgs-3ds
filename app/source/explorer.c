@@ -172,8 +172,8 @@ ExplorerResult explorerUpdate(const Input *input)
     if (s.finder.count > 0) {
         cardViewShow(&s.view, s.game, s.finder.cards[s.selected]);
         if (input->down & KEY_A)
-            cardViewTurn(&s.view);
-        cardViewScroll(&s.view, input);
+            cardViewFlip(&s.view);
+        cardViewUpdate(&s.view, input);
     }
 
     if (scrollTouch(&s.touch, input, 0))
@@ -196,7 +196,7 @@ void explorerDrawTop(void)
         return;
     }
     cardViewShow(&s.view, s.game, s.finder.cards[s.selected]);
-    cardViewDraw(&s.view, "A: turn over   Y: search\nX: filter   START: games");
+    cardViewDraw(&s.view, "A or Circle Pad: flip\nY: search   X: filter   START: games");
 }
 
 // --- Bottom screen ---

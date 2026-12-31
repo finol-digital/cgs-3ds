@@ -203,13 +203,15 @@ starts by listing them.
 - **Drag** a card into the deck to add it at that place, within the deck to move it, or out to remove it.
 - The **D-Pad** selects cards, also between the deck and the cards below. **L** and **R** turn the pages of
   the latter. **Y** searches and **X** filters them, as in the Cards Explorer.
-- The **Circle Pad** turns the selected card over (left or right) and scrolls its text (up or down).
-- **START** opens a menu to start a new deck, load or save one, or show the deck in columns or rows.
+- The **Circle Pad** flips the selected card (left or right) and scrolls its text (up or down).
+- **START** or **Menu** opens a menu to start a new deck, load or save one, or show the deck in columns or rows.
 - **B** goes back to the main menu. A `*` after the deck's name means it has changes, and you are asked
   whether to save them before they are lost.
 
+When saving, **Y** changes the deck's name and **X** its text. The deck in the editor then follows the text.
+
 When loading, **A** loads a deck, **X** deletes one of yours, **Y** edits one as text, and **START** writes a
-new one as text. The game's own decks cannot be deleted or replaced; saving one makes your own copy.
+new one as text. While editing a text, **R** clears it. The game's own decks cannot be deleted or replaced; saving one makes your own copy.
 
 Decks are text files in `cgs-3ds/decks/<pack name>/<deck name>.txt` on the SD card, in the format of CGS, so
 they can be copied from and to it. Each line is a card, such as `4 Ace of Spades`, optionally with its
@@ -224,10 +226,10 @@ Packs converted before 2026-12-31 lack two settings which some games use for dec
 It shows the cards of a game like the Cards Explorer of CGS. The bottom screen has the cards found, and
 the top screen the selected card with all its properties.
 
-- Tap a card to select it. **A** turns it over.
+- Tap a card to select it. **A**, or the **Circle Pad** to the left or right, flips it.
 - Cards are on pages that fit the screen. The arrows at the bottom, **L** and **R** turn them, as does
-  moving past the first or last row with the **D-Pad**. The **Circle Pad** scrolls the card's text on the
-  top screen.
+  moving past the first or last row with the **D-Pad**. The **Circle Pad** up or down scrolls the card's text
+  on the top screen.
 - **B** or the arrow at the top left goes back to the main menu.
 - **Y** or the search bar searches. Queries are those of CGS: words in the name, `id:`, `set:`,
   `property:text`, `property>=1`, `property<=5`, `is:property`, `not:property`, and `property=flags` for

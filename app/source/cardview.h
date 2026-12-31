@@ -16,8 +16,8 @@ typedef struct {
 
 // Starts with the front if it is another card than before.
 void cardViewShow(CardView *view, const Game *game, u32 card);
-void cardViewTurn(CardView *view);
-void cardViewScroll(CardView *view, const Input *input); // by the Circle Pad
+void cardViewFlip(CardView *view);
+void cardViewUpdate(CardView *view, const Input *input); // the Circle Pad flips it, and scrolls its text
 
 // The hints are two lines on what buttons do.
 void cardViewDraw(CardView *view, const char *hints);

@@ -63,7 +63,7 @@ int tableAddCards(Table *table, const uint32_t *cards, int count, float x, float
 
 void tableShuffle(Table *table, int stack);
 void tableFlipTop(Table *table, int stack);
-void tableTurnOver(Table *table, int stack); // the whole stack, so its bottom card ends up on top
+void tableFlipAll(Table *table, int stack); // the whole stack, so its bottom card ends up on top
 void tableRotate(Table *table, int stack, float degrees);
 
 // Takes the top card off as a stack of its own, above all others. Raises a stack of one.

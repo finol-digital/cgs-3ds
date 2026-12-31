@@ -483,7 +483,7 @@ static void actOnSelected(const Input *input)
         if (input->down & KEY_A)
             drawFrom(index);
         else if (input->down & KEY_Y)
-            (input->held & KEY_L ? tableTurnOver : tableFlipTop)(&s.table, index);
+            (input->held & KEY_L ? tableFlipAll : tableFlipTop)(&s.table, index);
         else if (input->down & KEY_X)
             tableRotate(&s.table, index, s.game->rotation);
         else if (input->down & KEY_R)
@@ -935,7 +935,7 @@ static void drawSelectionTop(void)
         help = "A: play\nY: play face down\nD-pad: select  B: menu";
     else if (count > 1)
         help = "A: draw  R: shuffle\nY: flip top card  X: rotate\nHold L + drag: move all\n"
-               "Hold L + Y: turn all over\nB: menu";
+               "Hold L + Y: flip all\nB: menu";
     else
         help = "A: take into hand\nY: flip  X: rotate\nD-pad: select  B: menu";
     drawText(help, textX, count > 1 ? 168 : 194, 0.42f, CLR_DIM, 0);

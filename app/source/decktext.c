@@ -22,6 +22,7 @@ static struct {
     const bool *reprint;
     const char *folder;
     const Deck *deck; // NULL while editing a text
+    bool edited;      // the text, which is then no longer that of the deck
     char name[DECK_NAME], ownName[DECK_NAME];
     char text[DECKS_TEXT];
     const char *message;
@@ -54,6 +55,7 @@ static void open(const Game *game, const char *folder, const char *name)
     s.game = game;
     s.folder = folder;
     s.message = NULL;
+    s.edited = false;
     s.scroll = (Scroll){0};
     s.asking = NOTHING;
     strcpy(s.name, name);
@@ -83,6 +85,11 @@ const char *deckTextName(void)
     return s.name;
 }
 
+const char *deckTextEdited(void)
+{
+    return s.edited ? s.text : NULL;
+}
+
 // --- Input ---
 
 static void typeName(void)
@@ -91,7 +98,7 @@ static void typeName(void)
         return;
     decksSafeName(s.name);
     s.message = NULL;
-    if (s.deck)
+    if (s.deck && !s.edited)
         formatDeck();
 }
 
@@ -103,6 +110,7 @@ static void typeText(void)
     }
     if (inputLines("<Quantity> <Card Name>", s.text, sizeof s.text)) {
         s.message = NULL;
+        s.edited = true;
         countLines();
     }
 }
@@ -117,7 +125,7 @@ static TextResult write(void)
 
 static TextResult save(void)
 {
-    if (s.deck) {
+    if (s.deck && !s.edited) {
         formatDeck();
         if (s.message)
             return TEXT_OPEN;
@@ -137,7 +145,7 @@ static void clear(void)
 
 static int buttonCount(void)
 {
-    return s.deck ? 2 : 4;
+    return s.deck ? 3 : 4;
 }
 
 static TextResult tap(int x, int y)
@@ -147,8 +155,7 @@ static TextResult tap(int x, int y)
     if (y < TEXT_Y) {
         typeName();
     } else if (y < BUTTONS_Y) {
-        if (!s.deck)
-            typeText();
+        typeText();
     } else {
         int button = x * buttonCount() / BOTTOM_W;
         if (button == buttonCount() - 1)
@@ -186,9 +193,9 @@ TextResult deckTextUpdate(const Input *input)
         return save();
     if (input->down & KEY_Y)
         typeName();
-    else if ((input->down & KEY_X) && !s.deck)
+    else if (input->down & KEY_X)
         typeText();
-    else if ((input->down & KEY_L) && !s.deck)
+    else if ((input->down & KEY_R) && !s.deck)
         clear();
     else if (input->repeat & KEY_DDOWN)
         s.scroll.position += LINE_H * 3; // kept in range in the next frame
@@ -208,7 +215,8 @@ void deckTextDrawTop(void)
     if (s.deck) {
         char text[DECK_NAME + 64];
         snprintf(text, sizeof text, "%d card%s for %s", s.deck->count, s.deck->count == 1 ? "" : "s", s.game->name);
-        y = drawText(text, 20, y, 0.55f, CLR_TEXT, TOP_W - 40) + 8;
+        if (!s.edited) // the text may have other cards
+            y = drawText(text, 20, y, 0.55f, CLR_TEXT, TOP_W - 40) + 8;
         drawText("Saved decks can also be played with: choose \"Other deck...\" in the menu of the table.", 20, y, 0.55f,
                  CLR_TEXT, TOP_W - 40);
     } else {
@@ -221,8 +229,8 @@ void deckTextDrawTop(void)
         drawTextCentered(s.message, TOP_W / 2, 192, 0.55f, CLR_TEXT);
     }
     C2D_DrawRectSolid(0, 214, 0.5f, TOP_W, SCREEN_H - 214, CLR_PANEL);
-    drawTextCentered(s.deck ? "A: save   Y: change the name   B: cancel"
-                            : "A: save and load   Y: name   X: text   L: clear   B: cancel",
+    drawTextCentered(s.deck ? "A: save   Y: name   X: text   B: cancel"
+                            : "A: save and load   Y: name   X: text   R: clear   B: cancel",
                      TOP_W / 2, 227, 0.45f, CLR_GOLD_DARK);
 }
 
@@ -257,7 +265,8 @@ void deckTextDrawBottom(void)
 
     drawBackground(BOTTOM_W, TEXT_Y + VIEW_H, SCREEN_H - TEXT_Y - VIEW_H);
     C2D_DrawRectSolid(0, BUTTONS_Y, 0.5f, BOTTOM_W, SCREEN_H - BUTTONS_Y, CLR_PANEL);
-    static const char *const saving[] = {"Y: Name", "A: Save"}, *const editing[] = {"Y: Name", "X: Text", "L: Clear", "A: Save"};
+    static const char *const saving[] = {"Y: Name", "X: Text", "A: Save"};
+    static const char *const editing[] = {"Y: Name", "X: Text", "R: Clear", "A: Save"};
     int count = buttonCount(), width = BOTTOM_W / count;
     for (int i = 0; i < count; i++)
         drawButton((s.deck ? saving : editing)[i], i * width + 1, BUTTONS_Y + 2, width - 2, SCREEN_H - BUTTONS_Y - 4, false);

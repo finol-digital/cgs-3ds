@@ -37,7 +37,7 @@ static u32 sideImage(const CardView *view, const char **backName)
     return PACK_NONE;
 }
 
-void cardViewTurn(CardView *view)
+void cardViewFlip(CardView *view)
 {
     const Pack *pack = &view->game->pack;
     int sides = 1;
@@ -46,8 +46,10 @@ void cardViewTurn(CardView *view)
     view->side = (view->side + 1) % sides;
 }
 
-void cardViewScroll(CardView *view, const Input *input)
+void cardViewUpdate(CardView *view, const Input *input)
 {
+    if (input->down & (KEY_CPAD_LEFT | KEY_CPAD_RIGHT))
+        cardViewFlip(view);
     float stick = abs(input->circle.dy) > 20 ? input->circle.dy / 20.0f : 0;
     view->textY = fmaxf(0, fminf(view->textHidden, view->textY - stick));
 }

@@ -72,9 +72,9 @@ static void testRules(void)
     checkTable(&s_table);
 
     // Turning a stack over puts the bottom card on top, face up.
-    tableTurnOver(&s_table, 0);
+    tableFlipAll(&s_table, 0);
     CHECK(topCard(0) == 12 && s_table.cards[s_table.stacks[0].top].faceUp);
-    tableTurnOver(&s_table, 0);
+    tableFlipAll(&s_table, 0);
     CHECK(topCard(0) == 10 && !s_table.cards[s_table.stacks[0].top].faceUp);
 
     // Taking the top card off and dropping it back.
@@ -233,7 +233,7 @@ static void playAtRandom(const Pack *pack)
                 switch (rand() % 8) {
                 case 0: tableShuffle(&s_table, stack); break;
                 case 1: tableFlipTop(&s_table, stack); break;
-                case 2: tableTurnOver(&s_table, stack); break;
+                case 2: tableFlipAll(&s_table, stack); break;
                 case 3: tableRotate(&s_table, stack, 90); break;
                 case 4: tableDraw(&s_table, stack, rand() % (s_table.handCount + 1)); break;
                 case 5:

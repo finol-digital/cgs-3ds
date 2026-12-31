@@ -16,6 +16,7 @@ void deckTextEdit(const Game *game, const char *folder, const char *name, const 
 typedef enum { TEXT_OPEN, TEXT_CLOSED, TEXT_SAVED } TextResult;
 TextResult deckTextUpdate(const Input *input);
 const char *deckTextName(void); // of the saved file
+const char *deckTextEdited(void); // the saved text if it is no longer that of the deck to save, or NULL
 
 void deckTextDrawTop(void);
 void deckTextDrawBottom(void);

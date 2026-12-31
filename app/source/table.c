@@ -123,7 +123,7 @@ void tableFlipTop(Table *table, int stack)
     card->faceUp = !card->faceUp;
 }
 
-void tableTurnOver(Table *table, int stack)
+void tableFlipAll(Table *table, int stack)
 {
     int above = -1, card = table->stacks[stack].top;
     while (card >= 0) {
