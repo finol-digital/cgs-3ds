@@ -58,12 +58,12 @@ static GamesResult tap(int x, int y)
     if (y < TITLE_H)
         return x >= BOTTOM_W - 40 ? GAMES_CLOSED : GAMES_OPEN;
     int button = y >= BUTTONS_Y ? x * 3 / BOTTOM_W : -1;
-    if (button == 1)
+    if (button == 0)
         refresh();
-    if (button == 1 || menuCount() == 0)
+    if (button == 0 || menuCount() == 0)
         return GAMES_OPEN;
     if (button >= 0)
-        return button == 0 ? ask() : GAMES_SELECT;
+        return button == 1 ? ask() : GAMES_SELECT;
     int row = floorf((y - TITLE_H - MARGIN / 2 + s.scroll.position) / ROW_H);
     if (row < 0 || row >= menuCount())
         return GAMES_OPEN;
@@ -142,9 +142,9 @@ void gamesDrawBottom(void)
 
     drawTitleBar("Games Management");
     C2D_DrawRectSolid(0, BUTTONS_Y, 0.5f, BOTTOM_W, SCREEN_H - BUTTONS_Y, CLR_PANEL);
-    static const char *const buttons[] = {"X: Delete", "Y: Refresh", "A: Select"};
+    static const char *const buttons[] = {"Y: Refresh", "X: Delete", "A: Select"};
     for (int i = 0; i < 3; i++)
-        if (count > 0 || i == 1)
+        if (count > 0 || i == 0)
             drawButton(buttons[i], i * 107 + 1, BUTTONS_Y + 2, 104, SCREEN_H - BUTTONS_Y - 4, false);
     if (s.asking) {
         char text[GAME_TEXT + 16];

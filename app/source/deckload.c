@@ -19,7 +19,7 @@
 #define PREVIEW_LINES 12
 #define LINE_H 13
 
-static const int s_buttonX[] = {0, 78, 146, 248, BOTTOM_W}; // where they start, and the end
+static const int s_buttonX[] = {0, 102, 170, 248, BOTTOM_W}; // where they start, and the end
 
 static struct {
     const Game *game;
@@ -138,9 +138,9 @@ static LoadResult tap(int x, int y, Deck *deck, DeckMissing *missing, u32 *built
         while (x >= s_buttonX[button + 1])
             button++;
         switch (button) {
-        case 0: askToDelete(); break;
+        case 0: writeNew(); break;
         case 1: edit(); break;
-        case 2: writeNew(); break;
+        case 2: askToDelete(); break;
         default: return load(focused(), deck, missing, builtIn);
         }
         return LOAD_OPEN;
@@ -275,9 +275,9 @@ void deckLoadDrawBottom(void)
 
     drawTitleBar("Load Deck");
     C2D_DrawRectSolid(0, BUTTONS_Y, 0.5f, BOTTOM_W, SCREEN_H - BUTTONS_Y, CLR_PANEL);
-    static const char *const buttons[] = {"X: Delete", "Y: Edit", "START: New", "A: Load"};
+    static const char *const buttons[] = {"START: New", "Y: Edit", "X: Delete", "A: Load"};
     for (int i = 0; i < 4; i++) {
-        bool usable = i == 0 ? canDelete() : i == 2 || s.count > 0;
+        bool usable = i == 2 ? canDelete() : i == 0 || s.count > 0;
         float x = s_buttonX[i] + 1, width = s_buttonX[i + 1] - s_buttonX[i] - 2, height = SCREEN_H - BUTTONS_Y - 4;
         if (usable)
             drawButton(buttons[i], x, BUTTONS_Y + 2, width, height, false);
