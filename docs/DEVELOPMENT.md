@@ -234,8 +234,38 @@ Multiplayer needs the console to stay awake, so closing the lid does not put it 
 the HOME Menu, the others wait. After two minutes, they are disconnected.
 
 It uses TCP and UDP port 17777. Some routers keep devices in a Wi-Fi apart (often called client or AP isolation); then nobody can
-join. There are no rooms over the Internet yet, and CGS on other platforms uses Unity's network, which a 3DS cannot
-join. Both are later phases of [PLAN.md](PLAN.md). The protocol is described in [protocol/README.md](../protocol/README.md).
+join. The protocol is described in [protocol/README.md](../protocol/README.md).
+
+### Cross-play with CGS
+
+A 3DS cannot join games of CGS on other platforms by itself, as those use Unity's network. `tools/bridge` does it for all 3DS
+players in the network of a PC. It needs the .NET 10 SDK, and a host with CGS 1.175 or newer.
+
+```sh
+dotnet run --project tools/bridge -- ABC123                      # an Internet game, by its room code
+dotnet run --project tools/bridge -- ABC123 --password "secret"
+dotnet run --project tools/bridge -- --lan                       # a game in the same network, or --lan 192.168.0.5
+```
+
+Leave it running, and choose **Multiplayer** on the 3DS. The game shows up there as if a 3DS hosted it; if not, enter the address
+that the bridge shows. The 3DS needs the pack of the game, with the same cards. A 3DS app that supports multiplayer is enough.
+
+- Internet games go through the rooms and the relay that CGS uses already (Unity Lobby and Unity Relay). The bridge signs in
+  anonymously, as CGS does. There is no server of our own, and the PC needs no open ports to the Internet.
+- Each 3DS player is a player of their own in CGS, with a name, points, seat, current deck and hand. CGS shows one hand for a 3DS
+  player who has two.
+- The host has to be CGS. CGS cannot join a game that a 3DS hosts.
+- For a moment at the start, the bridge joins as *Nintendo 3DS*, to find out which game it is.
+- It is for games between people who were invited: like any player of CGS, it can change everything on the table.
+
+The bridge speaks the network format of Netcode for GameObjects and Unity Transport, only as far as it needs it. That code is our
+own, written from what goes over the wire. What it relies on is in `World.cs` (objects and their variables) and `CgsClient.cs`
+(methods and their parameters). **When CGS changes the multiplayer variables or methods, or updates Netcode, the bridge may have to
+follow.** The numbers in `WireTests.cs` come from a build of CGS: those of the methods are in `Cgs.dll`, and
+`NetworkConfig.GetConfig()` gives the one of the settings.
+
+`dotnet test tools/bridge.tests` tests all but the connections. To try those, host a game in CGS, start the bridge, and let
+`app/tests/online_peer.c` join `127.0.0.1`.
 
 ## Deck Editor
 

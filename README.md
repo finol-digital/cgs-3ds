@@ -7,7 +7,9 @@
   one player or for multiplayer over Wi-Fi, a deck editor and a card viewer
 - `receiver/` – sends dev builds and games to the console over Wi-Fi
 - `tools/converter/` – converts a CGS game into a [3DS game pack](docs/PACK_FORMAT.md) (C#)
-- [`protocol/`](protocol/README.md) – CGS Table Protocol (CTP) for multiplayer. So far only this app speaks it
+- `tools/bridge/` – lets the 3DS join multiplayer games of CGS on other platforms, through a PC
+  ([how to use it](docs/DEVELOPMENT.md#cross-play-with-cgs)) (C#)
+- [`protocol/`](protocol/README.md) – CGS Table Protocol (CTP) for multiplayer, which this app and the bridge speak
 
 See [docs/PLAN.md](docs/PLAN.md) for the plan and roadmap, and
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) to build and run the app.

@@ -2,7 +2,8 @@
 
 How the players of a multiplayer game share a card table. The 3DS app (`app/source/ctp.c`, `link.c`, `server.c` and
 `client.c`, all standard C with BSD sockets) is the reference; `app/tests/online_test.c` tests it on a PC. Nothing in the
-protocol is specific to a console, so that CGS and others can speak it later.
+protocol is specific to a console, so that CGS and others can speak it later. `tools/bridge` is a second host, in C#: it stands
+between 3DS players and a game of CGS.
 
 One player hosts. The host's table is the one that counts, and holds all that is on it, but not the hands. Players change
 their own copy at once and tell the host, who accepts the change or rejects it if somebody else was faster.

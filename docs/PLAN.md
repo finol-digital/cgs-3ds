@@ -21,7 +21,7 @@ a New Nintendo 2DS XL dev/debug unit. Requirements:
 | D1 | Native C/C++ homebrew with devkitPro (devkitARM, libctru, citro2d/citro3d) | No CTR-SDK access. Unity dropped 3DS after 2017.4, and CGS needs Unity 6. The 3DS has no .NET runtime and its browser has no WebAssembly. |
 | D2 | Reuse CGS *data formats*, not code | `cgs.json`, `AllCards.json`/`AllSets.json`, decks, and image URL templates are the compatibility contract. |
 | D3 | The PC-side converter lives here (`tools/`), in C# | It can reference `FinolDigital.Cgs.Json` so it parses games exactly as CGS does. Later it moves to the `FinolDigital.Cgs.Json` repo with the other shared logic (including from `Card-Game-Simulator-XR`). |
-| D4 | Cross-play needs a new, open, engine-neutral protocol (working name **CGS Table Protocol, CTP**) | CGS multiplayer is Netcode for GameObjects (~300 RPC/NetworkVariable sites) over Unity Transport plus Unity Relay/Lobby. Rebuilding it in C, and authenticating with Unity Services from a 3DS, are both impractical. |
+| D4 | Cross-play needs a new, open, engine-neutral protocol (working name **CGS Table Protocol, CTP**) | CGS multiplayer is Netcode for GameObjects (~300 RPC/NetworkVariable sites) over Unity Transport plus Unity Relay/Lobby. Rebuilding it in C, and authenticating with Unity Services from a 3DS, are both impractical. `tools/bridge` does both on a PC instead, for the 3DS players in its network. |
 | D5 | Develop on an emulator (Azahar/Lime3DS/Citra-family) first, then on hardware | The debug unit is valuable and hard to replace. Hardware access must never block development. |
 | D6 | MIT license (public repo) | Permissive and common for homebrew. MIT code can move into the MPL-2.0 shared repos later; MPL-2.0 CGS code must not be copied in here (dependencies such as `FinolDigital.Cgs.Json` via NuGet are fine). |
 
@@ -110,15 +110,14 @@ the plan it came from; where they differ, the specification counts.
   handshake. Card ids are CGS card ids, so every client resolves images on its own.
 - **Transports:**
   - LAN: TCP plus UDP broadcast discovery (works on 3DS, desktop and mobile).
-  - Internet: a **WebSocket relay**, with rooms as Cloudflare Durable Objects
-    (CGS already has `edge-worker/` on Cloudflare). WebSockets work from
-    browsers, Unity and the 3DS (mbedTLS plus a small WS client). No Unity
-    Services authentication needed.
+  - Internet: the relay that CGS has already (**Unity Relay and Lobby**), through
+    `tools/bridge` on a PC near the 3DS. A relay of our own, for example WebSockets on
+    Cloudflare, would only be needed for 3DS players without a PC.
   - 3DS local wireless: CTP frames over UDS (3DS-to-3DS only).
-- **Adoption in Unity CGS** (this needs work in the CGS repo):
-  1. *Bridge (first):* a Unity CGS host also speaks CTP and maps it to its
-     Netcode state, so 3DS players can join Unity-hosted rooms.
-  2. *Native (later):* CGS can join CTP rooms, including 3DS-hosted and
+- **Playing with Unity CGS:**
+  1. *Bridge (done):* `tools/bridge` speaks CTP with the 3DS players and joins a CGS
+     host as a normal player for each of them, so CGS needs no change.
+  2. *Native (later, needs work in the CGS repo):* CGS can join CTP rooms, including 3DS-hosted and
      relay-hosted ones. CTP may eventually replace NGO in CGS and XR, which also
      removes the Unity Relay/Lobby dependency.
 - **Mixed tables:** each client must have the game installed (on 3DS, the pack).
@@ -133,13 +132,13 @@ the plan it came from; where they differ, the specification counts.
 | 2. Viewer | Load a pack, browse/search cards, zoomed view on top screen | 60 fps scrolling; memory stays within a fixed budget for all 3 games |
 | 3. Solo table | Play mat, zones, stacks, drag/flip/rotate, shuffle/draw, counters, dice, built-in decks | One full solo game of each built-in game playable |
 | 4. CTP spec | `protocol/` spec, test vectors, C reference library; LAN host/join between 3DS units (emulator plus hardware) | Two 3DS units play Standard Playing Cards over LAN and over UDS. *Done over LAN, tested in an emulator with a player on a PC; two consoles and UDS are open* |
-| 5. Unity bridge | CGS repo: CTP host bridge (separate OpenSpec change there) | A 3DS joins a desktop-hosted CGS LAN room and both sides see the same state |
-| 6. Internet relay | Cloudflare WebSocket relay; 3DS and CGS support | 3DS ↔ desktop/mobile/web play over the Internet |
+| 5. Unity bridge | `tools/bridge`, in this repo instead of the one of CGS | A 3DS joins a desktop-hosted CGS LAN room and both sides see the same state. *Done, tested with an emulator and a desktop build of CGS* |
+| 6. Internet relay | The bridge through CGS's existing Unity Relay and Lobby, instead of a relay of our own | 3DS ↔ desktop/mobile/web play over the Internet. *Done with a desktop host; open: rooms hosted by a 3DS, and playing without a PC* |
 | 7. Ecosystem | Converter for all games, CI-generated pack catalog, on-device download, deck import | Most catalog games playable; documented limits for very large games |
 | 8. Consolidation | Move converter, CTP spec and shared logic to `FinolDigital.Cgs.Json`; CGS and XR adopt native CTP | One shared implementation per language |
 
 ## Open questions
 
 - Whether CTP should replace NGO in CGS/XR or exist next to it permanently.
-- Hosting and cost of the relay and of the pack catalog.
+- Hosting and cost of the pack catalog.
 - Size limits for very large games (e.g. Magic). Possible answers: partial packs by set, or downloading images on demand.

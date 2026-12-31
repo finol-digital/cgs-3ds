@@ -1,4 +1,4 @@
-name: Converter and packs
+name: Converter, packs and bridge
 
 on:
   push:
@@ -25,6 +25,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - run: dotnet test tools/bridge.tests
       - run: dotnet test tools/converter.tests
         env:
           CGS_GAMES_DIR: ${{ github.workspace }}/cgs/Assets/StreamingAssets
