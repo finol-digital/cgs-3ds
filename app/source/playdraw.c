@@ -111,7 +111,7 @@ static void drawZones(int target)
         float turned = C3D_AngleFromDegrees(zone->rotation + g_play.angle);
         float reach = (fabsf(cosf(turned)) * height + fabsf(sinf(turned)) * width) / 2;
         float room = fmaxf(30, fabsf(cosf(turned)) * width + fabsf(sinf(turned)) * height - 6);
-        drawTextCentered(text, x, fmaxf(y - reach + 7, fminf(y, BAR_H + 8)), 
+        drawTextCentered(text, x, fmaxf(y - reach + 7, fminf(y, BAR_H + 8)),
                          fmaxf(0.34f, fminf(0.42f, room / textWidth(text, 1))), CLR_TEXT);
     }
 }
