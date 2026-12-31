@@ -432,10 +432,12 @@ static const Step s_script[] = {
     {.name = "hand-moved-to", .keys = KEY_L | KEY_DLEFT},
     {.name = "hand-to-tab", .x = 160, .y = 212, .dragX = -103, .dragY = -40},
     {.name = "drawn", .x = 300, .y = 172},
+    {.name = "hand-to-deck", .x = 160, .y = 212, .dragX = 0, .dragY = -40},
     {.name = "hand-2", .x = 56, .y = 172},
     {.name = "", .keys = KEY_START},
     {.name = "hand-remove-asks", .x = 230, .y = 158},
     {.name = "hand-removed", .keys = KEY_A},
+    {.name = "", .x = 300, .y = 172}, // so that no hand is dealt later
     {.name = "hand-hidden", .x = 30, .y = 172},
     {.name = "hand-shown", .x = 30, .y = 230},
     {.name = "", .keys = KEY_START},
@@ -456,6 +458,10 @@ static const Step s_script[] = {
     {.name = "", .keys = KEY_DOWN},
     {.name = "second-deck", .keys = KEY_A},
     {.name = "second-deck-played", .keys = KEY_A},
+    {.name = "deck-list", .x = 160, .y = 172},
+    {.name = "", .keys = KEY_UP},
+    {.name = "deck-chosen", .keys = KEY_A},
+    {.name = "deck-drawn", .x = 300, .y = 172},
     {.name = "", .keys = KEY_START},
     {.name = "left", .x = 230, .y = 42},
     {.name = "continued", .keys = KEY_A},
@@ -506,14 +512,16 @@ bool inputLines(const char *hint, char *text, size_t size)
     return inputText(hint, text, size, false);
 }
 
+static bool s_shaking;
+
 void inputEnableShaking(bool enable)
 {
-    (void)enable;
+    s_shaking = enable;
 }
 
 bool inputShaken(void)
 {
-    return s_stepFrame == 0 && s_step < sizeof s_script / sizeof *s_script && s_script[s_step].shake;
+    return s_shaking && s_stepFrame == 0 && s_step < sizeof s_script / sizeof *s_script && s_script[s_step].shake;
 }
 
 // Framebuffers are stored in columns, bottom to top, as BGR.

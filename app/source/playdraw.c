@@ -311,6 +311,29 @@ static void drawViewer(void)
 
 // --- Bars ---
 
+// The name of the deck to deal from and how many cards it has, with an arrow as it opens a list
+static void drawDeckTab(float top, bool over)
+{
+    float width, x = playTabX(TAB_DECK, &width), middle = top + TABS_H / 2;
+    int deck = tableDeck(table);
+    u32 color = over ? COLOR(0, 0, 0) : CLR_GOLD;
+    char count[8] = "";
+    C2D_DrawRectSolid(x + 3, top + 1, 0.5f, width - 6, TABS_H - 2, over ? CLR_SELECTED : CLR_GOLD_DARK);
+    if (!over)
+        C2D_DrawRectSolid(x + 4, top + 2, 0.5f, width - 8, TABS_H - 4, CLR_PANEL);
+    float right = x + width - 9;
+    C2D_DrawTriangle(right - 8, middle - 2, color, right, middle - 2, color, right - 4, middle + 3, color, 0.5f);
+    right -= 13;
+    if (deck >= 0) {
+        snprintf(count, sizeof count, "%d", table->stacks[deck].count);
+        right -= textWidth(count, 0.42f);
+        drawTextFit(count, right, middle, 0.42f, over ? color : CLR_TEXT, width);
+        right -= 5;
+    }
+    const char *name = deck < 0 ? "No deck" : tableName(table, deck);
+    drawTextFit(*name ? name : "Stack", x + 8, middle, 0.42f, color, right - x - 8);
+}
+
 static void drawTabs(void)
 {
     float top = playTableBottom(), width, middle = top + TABS_H / 2;
@@ -332,6 +355,7 @@ static void drawTabs(void)
         C2D_DrawRectSolid(x + 1, top + 1, 0.5f, width - 2, TABS_H - 3, over == TAB_ADD ? CLR_SELECTED : CLR_MAROON_DARK);
         drawTextCentered("+", x + width / 2, middle, 0.5f, CLR_GOLD_DARK);
     }
+    drawDeckTab(top, over == TAB_DECK);
     static const char *const names[] = {"Deal", "Draw"};
     for (int i = 0; i < 2; i++) {
         x = playTabX(TAB_DEAL + i, &width);

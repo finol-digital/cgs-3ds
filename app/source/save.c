@@ -179,11 +179,14 @@ static bool validPlaces(const Table *table)
     return total == table->cardCount;
 }
 
-static void getHand(Reader *r, Table *table, TableHand *hand)
+static void getHand(Reader *r, Table *table, TableHand *hand, int count)
 {
-    for (int i = 0; i < hand->count && !r->failed; i++) {
-        hand->cards[i] = getInt(r, 2, 0, table->cardCount - 1);
-        table->cards[hand->cards[i]].faceUp = true;
+    if (count > TABLE_MAX_CARDS - hand->count)
+        r->failed = true;
+    for (int i = 0; i < count && !r->failed; i++) {
+        int card = getInt(r, 2, 0, table->cardCount - 1);
+        hand->cards[hand->count++] = card;
+        table->cards[card].faceUp = true;
     }
 }
 
@@ -223,7 +226,7 @@ bool saveDecode(Table *table, SaveView *view, const Pack *pack, const uint8_t *d
     }
     table->random = get(&r, 4);
     table->random |= (uint64_t)get(&r, 4) << 32;
-    int deck = 0;
+    int deck = 0, hands = 1, firstHand = 0;
     if (version > 1) {
         table->points = getInt(&r, 4, -TABLE_MAX_POINTS, TABLE_MAX_POINTS);
         table->boards = get(&r, 4);
@@ -232,11 +235,14 @@ bool saveDecode(Table *table, SaveView *view, const Pack *pack, const uint8_t *d
     table->cardCount = getInt(&r, 2, 0, TABLE_MAX_CARDS);
     table->stackCount = getInt(&r, 2, 0, table->cardCount);
     if (version == 1)
-        table->hands[0].count = getInt(&r, 2, 0, table->cardCount);
+        firstHand = getInt(&r, 2, 0, table->cardCount);
     table->itemCount = getInt(&r, 2, 0, TABLE_MAX_ITEMS);
     if (version > 1) {
-        table->handCount = getInt(&r, 2, 1, TABLE_MAX_HANDS);
-        table->currentHand = getInt(&r, 2, 0, table->handCount - 1);
+        hands = getInt(&r, 2, 1, SAVE_HANDS);
+        table->handCount = hands < TABLE_MAX_HANDS ? hands : TABLE_MAX_HANDS;
+        table->currentHand = getInt(&r, 2, 0, hands - 1);
+        if (table->currentHand >= table->handCount)
+            table->currentHand = table->handCount - 1;
         deck = getInt(&r, 2, -1, table->stackCount - 1);
     }
     int last = table->cardCount - 1;
@@ -261,11 +267,10 @@ bool saveDecode(Table *table, SaveView *view, const Pack *pack, const uint8_t *d
             return false;
     }
     table->deck = deck >= 0 && deck < table->stackCount ? table->stacks[deck].id : 0;
-    for (int h = 0; h < table->handCount && !r.failed; h++) {
-        if (version > 1)
-            table->hands[h].count = getInt(&r, 2, 0, table->cardCount);
-        getHand(&r, table, &table->hands[h]);
-    }
+    // The last hand gets the cards of those that there is no more room for.
+    for (int h = 0; h < hands && !r.failed; h++)
+        getHand(&r, table, &table->hands[h < table->handCount ? h : table->handCount - 1],
+                version > 1 ? getInt(&r, 2, 0, table->cardCount) : firstHand);
     for (int i = 0; i < table->itemCount && !r.failed; i++) {
         TableItem *item = &table->items[i];
         item->x = getFloat(&r, limitX);

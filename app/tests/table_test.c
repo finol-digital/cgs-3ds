@@ -165,7 +165,7 @@ static void testStacks(void)
     tableDelete(&s_table, (TablePlace){.index = 0, .position = 3});
     checkTable(&s_table);
     CHECK(s_table.cardCount == 7);
-    CHECK(tableAddHand(&s_table) && s_table.handCount == 2);
+    CHECK(tableAddHand(&s_table) && s_table.handCount == 2 && !tableAddHand(&s_table));
     CHECK(tableDeal(&s_table, 0, 1, 3) == 3 && s_table.hands[1].count == 3);
     s_table.currentHand = 1;
     CHECK(tableDeal(&s_table, 0, 0, 100) == 2 && s_table.stackCount == 2);
@@ -444,6 +444,37 @@ static void testOldSave(void)
     CHECK(copy.items[0].value == 20 && copy.items[0].color == TABLE_BLUE && tableDeck(&copy) == 0);
 }
 
+// Tables could have six hands before. The second hand gets the cards of the others.
+static void testManyHands(void)
+{
+    static uint8_t data[SAVE_MAX_SIZE], more[SAVE_MAX_SIZE];
+    static Table copy;
+    const Pack pack = {.hash = {1, 2, 3}, .cardCount = 5};
+    const uint32_t cards[] = {0, 1, 2, 3, 4};
+    SaveView view = {0};
+    tableClear(&s_table, &s_zoned, 1);
+    tableAddCards(&s_table, cards, 5, false, 0, 0);
+    tableAddHand(&s_table);
+    tableDeal(&s_table, 0, 1, 4);
+    size_t length = saveEncode(&s_table, &view, &pack, data);
+    // After the numbers: 5 cards, 1 stack, no cards in the first hand, and 4 in the second. Make it three hands of
+    // 1, 1 and 2 cards.
+    const size_t numbers = 12 + 32 + 16 + 8 + 8 + 2 + 6, second = numbers + 6 + 5 * 7 + 18 + 2;
+    CHECK(data[numbers] == 2 && data[second] == 4);
+    const uint8_t split[] = {1, 0, data[second + 2], data[second + 3], 1, 0, data[second + 4], data[second + 5], 2, 0};
+    memcpy(more, data, second);
+    memcpy(more + second, split, sizeof split);
+    memcpy(more + second + sizeof split, data + second + 6, length - second - 6);
+    more[numbers] = 4;
+    more[numbers + 2] = 3; // the current one
+    sign(more, length + 4);
+    tableClear(&copy, &s_zoned, 0);
+    CHECK(saveDecode(&copy, &view, &pack, more, length + 4));
+    checkTable(&copy);
+    CHECK(copy.handCount == 2 && copy.currentHand == 1 && copy.hands[0].count == 0 && copy.hands[1].count == 4);
+    CHECK(memcmp(copy.hands[1].cards, s_table.hands[1].cards, 4 * sizeof *copy.hands[1].cards) == 0);
+}
+
 static TablePlace anyCard(void)
 {
     int hand = rand() % s_table.handCount;
@@ -549,6 +580,7 @@ int main(int argc, char **argv)
     testShuffle();
     testItems();
     testOldSave();
+    testManyHands();
     for (int i = 1; i < argc; i++) {
         Pack pack;
         const char *error = packOpen(&pack, argv[i]);

@@ -150,7 +150,7 @@ float playTabX(int tab, float *width)
 {
     const Table *table = &g_play.table;
     // A single hand has a longer name.
-    float hands = table->handCount == 1 ? 76 : fminf(38, (BOTTOM_W - 2 * TAB_BUTTON_W - 26) / table->handCount);
+    float hands = table->handCount == 1 ? 76 : 42;
     *width = 0;
     if (tab < table->handCount) {
         *width = hands;
@@ -159,6 +159,11 @@ float playTabX(int tab, float *width)
     if (tab == TAB_ADD && table->handCount < TABLE_MAX_HANDS) {
         *width = 24;
         return table->handCount * hands;
+    }
+    if (tab == TAB_DECK) {
+        float left = table->handCount * hands + (table->handCount < TABLE_MAX_HANDS ? 24 : 0);
+        *width = BOTTOM_W - 2 * TAB_BUTTON_W - left;
+        return left;
     }
     if (tab == TAB_DRAW || tab == TAB_DEAL) {
         *width = TAB_BUTTON_W;

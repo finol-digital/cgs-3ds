@@ -15,10 +15,9 @@ Settings g_settings = {.hideReprints = true,
                        .autoStack = true,
                        .viewStacks = true,
                        .rollDice = true,
-                       .shakeDice = true,
                        .showActions = true,
                        .overlap = 1,
-                       .dieSides = 6}; // as in CGS
+                       .dieSides = 6}; // as in CGS, except that shaking does not roll dice
 
 static char s_path[128];
 static Settings s_saved;
@@ -102,7 +101,8 @@ static struct {
 } s_switches[] = {
     {"hideReprints", &g_settings.hideReprints}, {"autoStackCards", &g_settings.autoStack},
     {"doubleTapToViewStacks", &g_settings.viewStacks}, {"doubleTapToRollDice", &g_settings.rollDice},
-    {"shakeToRollDice", &g_settings.shakeDice}, {"showActionsMenu", &g_settings.showActions},
+    // Not "shakeToRollDice", which was saved as on before it was off by default
+    {"shakeToRollAllDice", &g_settings.shakeDice}, {"showActionsMenu", &g_settings.showActions},
 };
 #define SWITCHES (int)(sizeof s_switches / sizeof *s_switches)
 

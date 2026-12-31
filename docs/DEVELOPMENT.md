@@ -195,10 +195,12 @@ current hand. The top screen shows the selected card and what the buttons do. **
   to a hand, zone or stack, save a stack as a deck, or delete. Buttons in the bar have the most common ones.
 - **Circle Pad**, or dragging an empty place, moves the table. Hold **L** and use the Circle Pad to zoom (up and
   down) or turn it (left and right).
-- Tap a hand's tab to switch to it, or the current one to hide the hand. **+** adds another hand, up to six. Cards can
-  be dropped on tabs. **Draw** and **Deal** take cards from the deck that was loaded last.
+- Tap a hand's tab to switch to it, or the current one to hide the hand. **+** adds a second hand. Cards can
+  be dropped on tabs.
+- **Draw** and **Deal** take cards from the active deck, which is shown beside them. It is the one that was loaded last,
+  until you tap it to choose another. Cards dropped on it go on top of that deck.
 - Cards dropped into a row or column of the game (`gamePlayZones`) line up there. Tap a dice zone to roll the dice in
-  it; it shows their sum. Shaking the console rolls all dice.
+  it; it shows their sum. Shaking the console rolls all dice if you turn that on in the play settings.
 - Dice and counters have a color and a value you can set. A counter dropped on another one is added to it.
 - With nothing selected, the bar has your points (tap the number to enter them), **Search**, which puts the cards you
   find on the table, and **Decks**, which adds another deck.

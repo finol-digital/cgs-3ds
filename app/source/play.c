@@ -26,13 +26,13 @@ enum {
     DRAW, DEAL, VIEW, FLIP, FLIP_ALL, SHUFFLE, ROTATE, TAP, MOVE, MOVE_ALL, SAVE_DECK, DELETE, PLAY, PLAY_DOWN,
     ROLL, VALUE, SIDES, COLOR, PLUS, MINUS,
     POINTS_DOWN, POINTS, POINTS_UP, SEARCH, DECKS,
-    ADD_DIE, ADD_COUNTER, ADD_HAND, REMOVE_HAND, ROLL_ALL, RESET_VIEW, SETTINGS, HELP, RESTART, LEAVE, KEEP_PLAYING,
+    CHOOSE_DECK, ADD_DIE, ADD_COUNTER, ADD_HAND, REMOVE_HAND, ROLL_ALL, RESET_VIEW, SETTINGS, HELP, RESTART, LEAVE, KEEP_PLAYING,
 };
 
 enum { SET_START, SET_STACK, SET_VIEW, SET_OVERLAP, SET_SIZE, SET_ROLL, SET_SHAKE, SET_SIDES, SET_ACTIONS, SET_NAME, SET_RULES };
 
 typedef enum { NO_DIALOG, LIST, QUESTION, DEALING, LOADING, SAVING, SEARCHING, HELPING } Dialog;
-typedef enum { FOR_ACTION, FOR_START, FOR_MOVE, FOR_COLOR, FOR_SETTINGS } Purpose; // of the list
+typedef enum { FOR_ACTION, FOR_START, FOR_MOVE, FOR_DECK, FOR_COLOR, FOR_SETTINGS } Purpose; // of the list
 typedef enum { ASK_PLAY, ASK_SHUFFLE, ASK_DELETE, ASK_REMOVE_HAND, ASK_ROLL, ASK_RESTART } Asking;
 
 static struct {
@@ -719,18 +719,51 @@ static void openActions(void)
     listAdd(list, DELETE, "Delete...");
 }
 
+// The stacks that cards can be dealt from, by their ids
+static void openDeckList(void)
+{
+    int deck = tableDeck(table);
+    if (deck < 0) {
+        openDecks();
+        return;
+    }
+    openList(FOR_DECK, "Deal and draw from", 1);
+    for (int i = 0; i < table->stackCount && s.list.count < LIST_MAX - 1; i++) {
+        if (i == deck)
+            s.list.focus = s.list.count;
+        if (i == deck || table->stacks[i].count > 1)
+            listAdd(&s.list, table->stacks[i].id, "%s", stackTitle(i));
+    }
+    listAdd(&s.list, 0, "Load another deck...");
+}
+
+static void chooseDeck(int id)
+{
+    if (id == 0) {
+        openDecks();
+        return;
+    }
+    table->deck = id;
+    // Show which one it is.
+    int stack = tableFind(table, id);
+    playSelectStack(stack);
+    playShow(table->stacks[stack].x, table->stacks[stack].y);
+}
+
 static void openMenu(void)
 {
     static const char *const names[] = {[KEEP_PLAYING] = "Keep playing", [DEAL] = "Deal cards...",
         [SEARCH] = "Search cards...", [DECKS] = "Load a deck...", [ADD_DIE] = "Add a die", [ADD_COUNTER] = "Add a counter",
         [ADD_HAND] = "Add a hand", [REMOVE_HAND] = "Remove this hand", [ROLL_ALL] = "Roll all dice",
-        [RESET_VIEW] = "Reset the view", [SETTINGS] = "Settings...", [HELP] = "Help", [RESTART] = "Restart...",
+        [CHOOSE_DECK] = "Active deck...", [RESET_VIEW] = "Reset the view", [SETTINGS] = "Settings...", [HELP] = "Help", [RESTART] = "Restart...",
         [LEAVE] = "Save and leave"};
-    static const int rows[] = {KEEP_PLAYING, LEAVE, DEAL, DECKS, SEARCH, ADD_HAND, ADD_DIE, ADD_COUNTER, ROLL_ALL,
-                               REMOVE_HAND, RESET_VIEW, SETTINGS, HELP, RESTART};
+    static const int rows[] = {KEEP_PLAYING, LEAVE, DEAL, DECKS, SEARCH, CHOOSE_DECK, ADD_DIE, ADD_COUNTER, ROLL_ALL,
+                               ADD_HAND, RESET_VIEW, SETTINGS, HELP, RESTART};
     openList(FOR_ACTION, g_play.game->name, 2);
-    for (size_t i = 0; i < sizeof rows / sizeof *rows; i++)
-        listAdd(&s.list, rows[i], "%s", names[rows[i]]);
+    for (size_t i = 0; i < sizeof rows / sizeof *rows; i++) {
+        int action = rows[i] == ADD_HAND && table->handCount == TABLE_MAX_HANDS ? REMOVE_HAND : rows[i];
+        listAdd(&s.list, action, "%s", names[action]);
+    }
 }
 
 static void removeHand(void)
@@ -791,6 +824,7 @@ static void perform(int action)
             table->deck = table->stacks[stack].id;
         openDeal(g_play.game->startHand > 0 ? g_play.game->startHand : 1);
         return;
+    case CHOOSE_DECK: openDeckList(); return;
     case ADD_DIE: addItem(g_settings.dieSides, 1); if (g_play.selected.place == ITEM) roll(g_play.selected.index); return;
     case ADD_COUNTER: addItem(0, 1); return;
     case ADD_HAND: addHand(); return;
@@ -917,6 +951,7 @@ static void endDrag(void)
 {
     int stack = table->stackCount - 1, viewed = playViewed();
     Area area = playAreaAt(g_play.touchX, g_play.touchY);
+    int tab = area == AREA_TABS ? playTabAt(g_play.touchX) : TAB_NONE, deck = tableDeck(table);
     g_play.dragging = false;
     if (g_play.selected.place == ITEM) {
         g_play.rolling = 0;
@@ -929,8 +964,10 @@ static void endDrag(void)
             g_play.selected = (Selection){VIEWED, tableMove(table, (TablePlace){.index = stack}, to).position};
         else
             playSelectStack(tableStackOn(table, stack, viewed));
+    } else if (tab == TAB_DECK && deck >= 0 && deck != stack) {
+        playSelectStack(tableStackOn(table, stack, deck));
     } else if (area == AREA_HAND || area == AREA_TABS) {
-        int tab = area == AREA_TABS ? playTabAt(g_play.touchX) : TAB_NONE, hand = table->currentHand;
+        int hand = table->currentHand;
         if (tab == TAB_ADD && tableAddHand(table))
             tab = table->handCount - 1;
         if (tab < table->handCount)
@@ -949,6 +986,8 @@ static void tapTab(int tab)
 {
     if (tab == TAB_ADD) {
         addHand();
+    } else if (tab == TAB_DECK) {
+        openDeckList();
     } else if (tab == TAB_DEAL) {
         g_play.selected = (Selection){NOTHING, 0};
         perform(DEAL);
@@ -1166,6 +1205,7 @@ static void choose(int id)
         loadStartDecks();
         break;
     case FOR_MOVE: moveTo(s.targets[id]); break;
+    case FOR_DECK: chooseDeck(id); break;
     case FOR_COLOR: table->items[g_play.selected.index].color = id; break;
     case FOR_SETTINGS: changeSetting(id); break;
     }

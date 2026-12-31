@@ -72,8 +72,9 @@ float playViewerWidth(void); // how far it can scroll
 int playViewerAt(float x);
 int playViewerGap(float x);
 
-// Tabs: one for each hand, one to add another if there is room, and then the buttons to draw and deal
-enum { TAB_ADD = TABLE_MAX_HANDS, TAB_DEAL, TAB_DRAW, TAB_NONE };
+// Tabs: one for each hand, one to add another if there is room, the deck to deal from, and then the buttons to
+// deal and draw
+enum { TAB_ADD = TABLE_MAX_HANDS, TAB_DECK, TAB_DEAL, TAB_DRAW, TAB_NONE };
 int playTabAt(float x);
 float playTabX(int tab, float *width); // where a tab is; the width is 0 if it is not there
 
