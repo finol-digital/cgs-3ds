@@ -39,6 +39,9 @@ void deckRemove(Deck *deck, int index);
 void deckRead(Deck *deck, const Game *game, const char *text, DeckMissing *missing);
 void deckReadBuiltIn(Deck *deck, const Game *game, uint32_t builtIn, DeckMissing *missing);
 
+// Which of the game's extras a card belongs to, or -1 for the main deck. Those of a group are all the first of it.
+int deckExtra(const Game *game, uint32_t card);
+
 // The reprints are those of a Search. Returns false if the text does not fit.
 bool deckWrite(const Deck *deck, const Game *game, const bool *reprint, char *text, size_t size);
 

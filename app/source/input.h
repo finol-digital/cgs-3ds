@@ -20,6 +20,10 @@ bool inputText(const char *hint, char *text, size_t size, bool number);
 bool inputLines(const char *hint, char *text, size_t size);
 #define INPUT_LINES_MAX 16000 // characters the keyboard takes for it
 
+// While enabled, tells once when the console was shaken.
+void inputEnableShaking(bool enable);
+bool inputShaken(void);
+
 // Call after each frame. Does something only in self-test builds (make SELFTEST=1), where input
 // comes from a script and screenshots are saved to the SD card. Returns false when it is over.
 bool selfTestFrame(void);

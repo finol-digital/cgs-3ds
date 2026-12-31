@@ -1,0 +1,62 @@
+[
+ {
+  "id": "C1",
+  "name": "Card 1",
+  "set": "T",
+  "kind": "Unit"
+ },
+ {
+  "id": "C2",
+  "name": "Card 2",
+  "set": "T",
+  "kind": "Unit"
+ },
+ {
+  "id": "C3",
+  "name": "Card 3",
+  "set": "T",
+  "kind": "Unit"
+ },
+ {
+  "id": "C4",
+  "name": "Card 4",
+  "set": "T",
+  "kind": "Unit"
+ },
+ {
+  "id": "C5",
+  "name": "Card 5",
+  "set": "T",
+  "kind": "Unit"
+ },
+ {
+  "id": "C6",
+  "name": "Card 6",
+  "set": "T",
+  "kind": "Unit"
+ },
+ {
+  "id": "C7",
+  "name": "Card 7",
+  "set": "T",
+  "kind": "Unit"
+ },
+ {
+  "id": "C8",
+  "name": "Card 8",
+  "set": "T",
+  "kind": "Unit"
+ },
+ {
+  "id": "L1",
+  "name": "Leader 1",
+  "set": "T",
+  "kind": "Leader"
+ },
+ {
+  "id": "L2",
+  "name": "Leader 2",
+  "set": "T",
+  "kind": "Leader"
+ }
+]

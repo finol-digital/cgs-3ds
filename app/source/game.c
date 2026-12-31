@@ -5,6 +5,7 @@
 #include "text.h"
 
 #include <jansson.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -19,6 +20,19 @@ static float positive(const json_t *value, float fallback)
 {
     double number = json_number_value(value);
     return number > 0.01 && number < 1000 ? (float)number : fallback;
+}
+
+// Unlike positive(), takes anything but nonsense. Returns 0 if there is no number.
+static float number(const json_t *object, const char *name)
+{
+    double value = json_number_value(json_object_get(object, name));
+    return value > -1000 && value < 1000 ? (float)value : 0;
+}
+
+static const char *text(const json_t *object, const char *name)
+{
+    const char *value = json_string_value(json_object_get(object, name));
+    return value ? value : "";
 }
 
 // The pack's metadata, or NULL if it is damaged.
@@ -107,8 +121,6 @@ static void findStartDecks(Game *game, const json_t *names)
                 break;
             }
     }
-    if (game->startDeckCount == 0 && pack->deckCount > 0)
-        game->startDeckCount = 1; // the first deck
 }
 
 static void readExtras(Game *game, const json_t *extras)
@@ -124,9 +136,123 @@ static void readExtras(Game *game, const json_t *extras)
                 copyText(extra->group, group && *group ? group : "Extras");
                 copyText(extra->value, json_string_value(json_object_get(json, "value")));
                 extra->property = p;
+                extra->source = i;
                 break;
             }
     }
+}
+
+static CardAction readAction(const json_t *object, const char *name, CardAction fallback)
+{
+    static const char *const names[] = {"flip", "move", "rotate", "tap", "discard"};
+    const char *action = text(object, name);
+    for (int i = 0; i < 5; i++)
+        if (strcmp(names[i], action) == 0)
+            return i;
+    return fallback;
+}
+
+static float degrees(const json_t *object, const char *name)
+{
+    double value = json_number_value(json_object_get(object, name));
+    return value > -100000 && value < 100000 ? -fmodf(value, 360) : 0;
+}
+
+static void readZones(Game *game, const json_t *zones)
+{
+    size_t i;
+    json_t *json;
+    json_array_foreach(zones, i, json) {
+        const char *type = text(json, "type"), *face = text(json, "face");
+        const json_t *position = json_object_get(json, "position"), *size = json_object_get(json, "size");
+        GameZone zone = {.kind = strcmp(type, "dice") == 0       ? ZONE_DICE
+                                 : strcmp(type, "vertical") == 0 ? ZONE_COLUMN
+                                                                 : ZONE_ROW,
+                         .x = number(position, "x"),
+                         .y = -number(position, "y"),
+                         .width = number(size, "x"),
+                         .height = number(size, "y"),
+                         .rotation = degrees(json, "rotation"),
+                         .face = strcmp(face, "down") == 0 ? FACE_DOWN : strcmp(face, "up") == 0 ? FACE_UP : FACE_ANY,
+                         .cardRotation = degrees(json, "defaultCardRotation"),
+                         .action = readAction(json, "defaultCardAction", game->action),
+                         .source = i};
+        // CGS shows nothing for areas.
+        bool known = zone.kind != ZONE_ROW || strcmp(type, "horizontal") == 0;
+        if (known && zone.width > 0 && zone.height > 0 && game->zoneCount < GAME_MAX_ZONES)
+            game->zones[game->zoneCount++] = zone;
+    }
+}
+
+static void readBoards(Game *game, const json_t *cards)
+{
+    size_t i, j;
+    json_t *json, *board;
+    json_array_foreach(cards, i, json) {
+        json_array_foreach(json_object_get(json, "boards"), j, board) {
+            json_int_t image = json_integer_value(json_object_get(board, "image"));
+            const json_t *corner = json_object_get(board, "offsetMin"), *size = json_object_get(board, "size");
+            GameBoard found = {.image = image, .width = number(size, "x"), .height = number(size, "y")};
+            if (image < 0 || image >= game->pack.imageCount || found.width <= 0 || found.height <= 0 ||
+                game->boardCount == GAME_MAX_BOARDS)
+                continue;
+            // The corner is relative to the bottom left one of the mat.
+            found.x = number(corner, "x") + (found.width - game->matWidth) / 2;
+            found.y = (game->matHeight - found.height) / 2 - number(corner, "y");
+            copyText(found.card, text(json, "card"));
+            game->boards[game->boardCount++] = found;
+        }
+    }
+}
+
+static void readTable(Game *game, const json_t *meta)
+{
+    const json_t *mat = json_object_get(meta, "playMatSize"), *grid = json_object_get(meta, "playMatGridCellSize");
+    game->matWidth = positive(json_object_get(mat, "x"), 36);
+    game->matHeight = positive(json_object_get(mat, "y"), 36);
+    game->gridX = json_object_get(grid, "x") ? fmaxf(0, number(grid, "x")) : 0.5f;
+    game->gridY = json_object_get(grid, "y") ? fmaxf(0, number(grid, "y")) : 0.5f;
+    if (game->gridX < 0.05f || game->gridY < 0.05f)
+        game->gridX = game->gridY = 0; // both are needed to snap
+    game->playMat = metaImage(&game->pack, meta, "playMat");
+    game->rotation = positive(json_object_get(meta, "gameCardRotationDegrees"), 90);
+    game->action = readAction(meta, "gameDefaultCardAction", ACTION_FLIP);
+    game->cardRotation = degrees(meta, "cardRotationDefault");
+    game->cardRotationProperty = -1;
+    for (uint32_t i = 0; i < game->propertyCount; i++)
+        if (strcmp(game->properties[i].name, text(meta, "cardRotationIdentifier")) == 0)
+            game->cardRotationProperty = i;
+    const char *url = text(meta, "rulesUrl");
+    textCopy(game->rulesUrl, sizeof game->rulesUrl, url, strlen(url));
+    json_int_t hand = json_integer_value(json_object_get(meta, "gameStartHandCount"));
+    game->startHand = hand > 0 && hand < 1000 ? hand : 0;
+    json_int_t points = json_integer_value(json_object_get(meta, "gameStartPointsCount"));
+    game->startPoints = points > 0 && points < 10000 ? points : 0;
+
+    size_t i;
+    json_t *json;
+    json_array_foreach(json_object_get(meta, "gamePlayDeckPositions"), i, json) {
+        if (game->positionCount == GAME_MAX_POSITIONS)
+            break;
+        game->positions[game->positionCount].x = number(json, "x");
+        game->positions[game->positionCount++].y = -number(json, "y");
+    }
+    json_array_foreach(json_object_get(meta, "deckPlayCards"), i, json) {
+        const char *decks = text(json, "deckQuery"), *query = text(json, "cardQuery");
+        int32_t deck = 0;
+        if ((*decks && (strncmp(decks, "playerSeat=", 11) != 0 || !textInteger(decks + 11, strlen(decks + 11), &deck))) ||
+            game->playCardCount == GAME_MAX_PLAY_CARDS)
+            continue;
+        GamePlayCard *card = &game->playCards[game->playCardCount++];
+        const json_t *position = json_object_get(json, "position");
+        textCopy(card->query, sizeof card->query, query, strlen(query));
+        card->deck = deck;
+        card->x = number(position, "x");
+        card->y = -number(position, "y");
+        card->rotation = degrees(json, "rotation");
+    }
+    readZones(game, json_object_get(meta, "gamePlayZones"));
+    readBoards(game, json_object_get(meta, "gameBoardCards"));
 }
 
 static PropertyType propertyType(const json_t *property)
@@ -200,6 +326,22 @@ static void readLabels(Game *game, const json_t *meta)
             copyText(property->choices[c].display, text);
         }
     }
+
+    // Labels that older packs lack. The groups of extras follow the zones.
+    text = LABEL(json_string_value(json_object_get(meta, "gamePlayDeckName")));
+    copyText(game->deckName, text);
+    const json_t *zones = json_object_get(meta, "gamePlayZones");
+    uint32_t firstZone = next, firstExtra = next + json_array_size(zones);
+    for (int i = 0; i < game->zoneCount; i++) {
+        next = firstZone + game->zones[i].source;
+        text = LABEL(json_string_value(json_object_get(json_array_get(zones, game->zones[i].source), "name")));
+        copyText(game->zones[i].title, text);
+    }
+    for (int i = 0; i < game->extraCount; i++) {
+        next = firstExtra + game->extras[i].source;
+        text = LABEL(game->extras[i].group);
+        copyText(game->extras[i].title, text);
+    }
 #undef LABEL
 }
 
@@ -248,26 +390,16 @@ const char *gameOpen(Game *game, const char *path, const char *language)
             gameClose(game);
             return "Not enough memory";
         }
-    setLanguage(game, language, meta);
+    textCopy(game->id, GAME_ID, text(meta, "id"), strlen(text(meta, "id")));
     copyText(game->originalName, json_string_value(json_object_get(meta, "name")));
     const char *deckId = json_string_value(json_object_get(meta, "deckFileTxtId"));
     game->deckIdIsSet = !deckId || strcmp(deckId, "id") != 0;
     readExtras(game, json_object_get(meta, "extras"));
     game->cardNameIsUnique = !json_is_false(json_object_get(meta, "cardNameIsUnique"));
 
-    json_t *mat = json_object_get(meta, "playMatSize"), *grid = json_object_get(meta, "playMatGridCellSize");
-    game->matWidth = positive(json_object_get(mat, "x"), 36);
-    game->matHeight = positive(json_object_get(mat, "y"), 36);
-    game->gridX = positive(json_object_get(grid, "x"), 0.5f);
-    game->gridY = positive(json_object_get(grid, "y"), 0.5f);
-    game->rotation = positive(json_object_get(meta, "gameCardRotationDegrees"), 90);
-    const char *action = json_string_value(json_object_get(meta, "gameDefaultCardAction"));
-    game->rotateByDefault = action && strcmp(action, "rotate") == 0;
-    json_int_t hand = json_integer_value(json_object_get(meta, "gameStartHandCount"));
-    game->startHand = hand > 0 && hand < 1000 ? hand : 0;
-    json_int_t points = json_integer_value(json_object_get(meta, "gameStartPointsCount"));
-    game->startPoints = points > 0 && points < 10000 ? points : 0;
+    readTable(game, meta);
     findStartDecks(game, json_object_get(meta, "gameStartDecks"));
+    setLanguage(game, language, meta);
     json_decref(meta);
     return NULL;
 }

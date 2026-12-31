@@ -19,9 +19,6 @@ typedef struct {
 int decksFind(const Game *game, const char *folder, DeckEntry entries[DECKS_MAX]);
 const char *decksTitle(const Game *game, const DeckEntry *entry); // in the current language
 
-// Identifies a deck in saved games, also after decks were added or removed.
-uint32_t decksId(const DeckEntry *entry);
-
 // Returns NULL, or a message.
 const char *decksLoad(const Game *game, const char *folder, const DeckEntry *entry, Deck *deck, DeckMissing *missing);
 

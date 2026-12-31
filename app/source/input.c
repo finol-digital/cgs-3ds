@@ -52,6 +52,47 @@ bool inputText(const char *hint, char *text, size_t size, bool number)
     return true;
 }
 
+#define SHAKE 600        // in units of about 1/512 g, by which the console has to be moved faster than usual
+#define SHAKE_FRAMES 90  // until it can be shaken again
+
+static bool s_shaking;
+static float s_usual[3]; // mostly gravity
+static int s_shakeWait;
+
+void inputEnableShaking(bool enable)
+{
+    if (enable == s_shaking)
+        return;
+    if (enable)
+        s_shaking = R_SUCCEEDED(HIDUSER_EnableAccelerometer());
+    else
+        s_shaking = R_FAILED(HIDUSER_DisableAccelerometer());
+    s_shakeWait = SHAKE_FRAMES; // until the usual values are known
+}
+
+bool inputShaken(void)
+{
+    accelVector now;
+    if (!s_shaking)
+        return false;
+    hidAccelRead(&now);
+    const float values[] = {now.x, now.y, now.z};
+    float square = 0;
+    for (int i = 0; i < 3; i++) {
+        float change = values[i] - s_usual[i];
+        square += change * change;
+        s_usual[i] += change / (s_shakeWait > 0 ? 8 : 60);
+    }
+    if (s_shakeWait > 0) {
+        s_shakeWait--;
+        return false;
+    }
+    if (square < SHAKE * SHAKE)
+        return false;
+    s_shakeWait = SHAKE_FRAMES;
+    return true;
+}
+
 bool selfTestFrame(void)
 {
     return true;
@@ -71,9 +112,13 @@ typedef struct {
     u32 keys;
     s16 x, y, dragX, dragY; // touch, if x > 0
     s16 circleY;
+    s16 circleX;
+    bool shake, l; // L is held throughout, for the Circle Pad
     const char *text; // typed if this step opens the keyboard
     bool hold; // take the screenshot before the touch ends
 } Step;
+
+#ifndef SELFTEST_TABLE
 
 static const Step s_script[] = {
     {.name = "menu"},
@@ -254,75 +299,52 @@ static const Step s_script[] = {
     {.name = "editor-unsaved-again", .keys = KEY_B},
     {.name = "menu-after-editor", .x = 160, .y = 140}, // do not save
 
-    {.name = "table-dealt", .x = 240, .y = 166}, // Single-player
+    {.name = "table-asks", .x = 240, .y = 166}, // Single-player
+    {.name = "table-loaded", .keys = KEY_A},
+    {.name = "table-dealt", .keys = KEY_A},
     {.name = "table-drew", .keys = KEY_A},
-    {.name = "table-dragging", .x = 30, .y = 40, .dragX = 100, .dragY = 30, .hold = true},
+    {.name = "table-dragging", .x = 26, .y = 55, .dragX = 100, .dragY = 30, .hold = true},
     {.name = "table-dragged"}, // the touch ends
     {.name = "table-flipped", .keys = KEY_Y},
-    {.name = "table-hand-to-table", .x = 160, .y = 205, .dragX = -25, .dragY = -118},
-    {.name = "table-rotated", .keys = KEY_X},
-    {.name = "table-to-hand", .x = 130, .y = 65, .dragX = 100, .dragY = 140},
-    {.name = "table-stack-moved", .keys = KEY_L, .x = 30, .y = 40, .dragX = 200, .dragY = 60},
-    {.name = "table-flipped-all", .keys = KEY_L | KEY_Y},
-    {.name = "table-shuffled", .keys = KEY_R},
-    {.name = "table-selected-hand", .keys = KEY_DOWN},
-    {.name = "table-played", .keys = KEY_A},
+    {.name = "table-hand-to-table", .x = 160, .y = 212, .dragX = 30, .dragY = -118},
+    {.name = "table-rotated", .keys = KEY_R},
+    {.name = "table-to-hand", .x = 126, .y = 85, .dragX = 100, .dragY = 125},
+    {.name = "table-stack-moved", .keys = KEY_L, .x = 26, .y = 55, .dragX = 200, .dragY = 60},
     {.name = "table-panned", .circleY = -150},
-    {.name = "table-menu", .keys = KEY_B},
-    {.name = "table-dealt-again", .x = 160, .y = 139}, // rows are 38 pixels high, from y = 6
-    {.name = "", .keys = KEY_B},
-    {.name = "table-die", .x = 160, .y = 63},
-    {.name = "table-die-rolled", .keys = KEY_A},
-    {.name = "table-die-dragged", .x = 160, .y = 51, .dragX = -60, .dragY = 60},
-    {.name = "", .keys = KEY_B},
-    {.name = "table-die-2", .x = 160, .y = 63},
-    {.name = "", .keys = KEY_Y},
-    {.name = "", .keys = KEY_A},
-    {.name = "table-d8", .keys = KEY_L},
-    {.name = "", .keys = KEY_B},
-    {.name = "table-counter", .x = 160, .y = 101},
-    {.name = "", .keys = KEY_A},
-    {.name = "", .keys = KEY_L | KEY_A},
-    {.name = "table-counted", .keys = KEY_L | KEY_A},
-    {.name = "", .keys = KEY_B},
-    {.name = "", .x = 160, .y = 63},
-    {.name = "table-die-removed", .keys = KEY_X},
-    {.name = "", .keys = KEY_START},
-    {.name = "table-left", .x = 160, .y = 215},
+    {.name = "table-menu", .keys = KEY_START},
+    {.name = "table-left", .x = 230, .y = 42},
     {.name = "table-continued", .x = 160, .y = 80},
-    {.name = "", .keys = KEY_B},
-    {.name = "table-decks", .x = 160, .y = 177},
-    {.name = "table-my-deck", .x = 160, .y = 44}, // the first of five rows, from y = 25
     {.name = "", .keys = KEY_START},
-    {.name = "", .x = 160, .y = 177},
-    {.name = "table-other-deck", .x = 160, .y = 120},
+    {.name = "table-decks", .x = 230, .y = 71},
+    {.name = "table-my-deck", .keys = KEY_A},
     {.name = "", .keys = KEY_START},
-    {.name = "", .x = 160, .y = 215},
+    {.name = "", .x = 230, .y = 42},
     {.name = "", .keys = KEY_LEFT},
+    {.name = "", .keys = KEY_A},
     {.name = "table-mahjong", .keys = KEY_A},
+    {.name = "table-mahjong-dealt", .keys = KEY_A},
     {.name = "", .keys = KEY_START},
-    {.name = "", .x = 160, .y = 215},
+    {.name = "", .x = 230, .y = 42},
     {.name = "", .keys = KEY_LEFT},
+    {.name = "", .keys = KEY_A},
     {.name = "table-dominoes", .keys = KEY_A},
-    {.name = "table-dominoes-played", .x = 160, .y = 205, .dragY = -120},
+    {.name = "", .keys = KEY_A},
+    {.name = "table-dominoes-played", .x = 160, .y = 212, .dragY = -120},
     {.name = "table-dominoes-stats", .keys = KEY_SELECT},
     {.name = "", .keys = KEY_SELECT},
-    {.name = "", .keys = KEY_START},
-    {.name = "", .x = 160, .y = 215},
-    {.name = "", .keys = KEY_Y},
+    {.name = "table-dominoes-search", .keys = KEY_START},
+    {.name = "", .x = 90, .y = 100},
     {.name = "", .keys = KEY_X},
     {.name = "", .x = 160, .y = 190, .dragY = -180},
     {.name = "", .x = 160, .y = 190, .dragY = -180},
     {.name = "filter-russian", .x = 162, .y = 163},
-    {.name = "", .keys = KEY_Y},
-    {.name = "menu-russian", .keys = KEY_B},
-    {.name = "", .keys = KEY_A},
-    {.name = "table-russian", .x = 160, .y = 80}, // continue
+    {.name = "table-search-russian", .keys = KEY_Y},
+    {.name = "table-russian", .keys = KEY_A},
     {.name = "", .keys = KEY_START},
-    {.name = "table-russian-decks", .x = 160, .y = 177},
+    {.name = "table-russian-decks", .x = 230, .y = 71},
+    {.name = "", .keys = KEY_B},
     {.name = "", .keys = KEY_START},
-    {.name = "", .keys = KEY_START},
-    {.name = "", .x = 160, .y = 215},
+    {.name = "menu-russian", .x = 230, .y = 42},
     {.name = "", .keys = KEY_X},
     {.name = "editor-dominoes", .keys = KEY_A},
     {.name = "editor-dominoes-russian", .keys = KEY_A},
@@ -332,6 +354,117 @@ static const Step s_script[] = {
     {.name = "", .keys = KEY_X},
     {.name = "editor-mahjong", .keys = KEY_A},
 };
+
+#else
+
+// Only the game in tests/table-game, which has all that a game can have on the table.
+static const Step s_script[] = {
+    {.name = "menu"},
+    {.name = "asks-decks", .keys = KEY_A},
+    {.name = "asks-play", .keys = KEY_A},
+    {.name = "asks-hand", .keys = KEY_A},
+    {.name = "deal-more", .keys = KEY_UP},
+    {.name = "dealt", .x = 220, .y = 158},
+    {.name = "deselected", .x = 180, .y = 100}, // between everything
+    {.name = "points", .x = 146, .y = 10, .text = "33"},
+    {.name = "points-more", .x = 200, .y = 10},
+    {.name = "zoomed-out", .keys = 0, .circleY = -150, .l = true},
+    {.name = "hand-dragging-to-zone", .x = 140, .y = 212, .dragX = 30, .dragY = -144, .hold = true},
+    {.name = "hand-to-zone"},
+    {.name = "hand-to-zone-2", .x = 160, .y = 212, .dragX = -20, .dragY = -144},
+    {.name = "hand-actions", .x = 139, .y = 212},
+    {.name = "hand-played", .keys = KEY_A},
+    {.name = "zone-selected", .x = 185, .y = 68},
+    {.name = "tapped", .x = 182, .y = 10}, // the button
+    {.name = "", .keys = KEY_START},
+    {.name = "die", .x = 90, .y = 129},
+    {.name = "die-list", .keys = KEY_X},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "die-value", .keys = KEY_A, .text = "5"},
+    {.name = "", .keys = KEY_X},
+    {.name = "", .keys = KEY_UP},
+    {.name = "", .keys = KEY_UP},
+    {.name = "die-colors", .keys = KEY_A},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "die-red", .keys = KEY_A},
+    {.name = "die-in-zone", .x = 160, .y = 95, .dragX = -57, .dragY = 1},
+    {.name = "zone-asks", .x = 103, .y = 77},
+    {.name = "zone-rolled", .keys = KEY_A},
+    {.name = "", .keys = KEY_START},
+    {.name = "counter", .x = 230, .y = 129},
+    {.name = "", .keys = KEY_A},
+    {.name = "counter-moved", .x = 160, .y = 95, .dragX = 40, .dragY = 20},
+    {.name = "", .keys = KEY_START},
+    {.name = "", .x = 230, .y = 129},
+    {.name = "counter-merged", .x = 160, .y = 95, .dragX = 42, .dragY = 20},
+    {.name = "shaken", .shake = true},
+    {.name = "", .x = 180, .y = 150},
+    {.name = "turned", .circleX = 150, .l = true},
+    {.name = "", .keys = KEY_START},
+    {.name = "view-reset", .x = 90, .y = 187},
+    {.name = "stack-selected", .x = 102, .y = 135},
+    {.name = "stack-held", .x = 102, .y = 135, .hold = true},
+    {.name = "stack-list", .keys = KEY_X},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "stack-viewed", .keys = KEY_A},
+    {.name = "viewer-scrolled", .x = 250, .y = 60, .dragX = -200},
+    {.name = "viewer-dragging", .x = 100, .y = 60, .dragX = 30, .dragY = 60, .hold = true},
+    {.name = "viewer-taken-out"},
+    {.name = "viewer-put-back", .x = 130, .y = 120, .dragX = -10, .dragY = -60},
+    {.name = "viewer-move", .keys = KEY_X},
+    {.name = "", .keys = KEY_B},
+    {.name = "viewer-closed", .keys = KEY_B},
+    {.name = "table-menu", .keys = KEY_START},
+    {.name = "settings", .x = 230, .y = 187},
+    {.name = "", .keys = KEY_A},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "", .keys = KEY_A},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "", .keys = KEY_A},
+    {.name = "settings-changed", .keys = KEY_UP},
+    {.name = "settings-applied", .keys = KEY_B},
+    {.name = "help", .keys = KEY_START},
+    {.name = "help-shown", .x = 90, .y = 216},
+    {.name = "", .keys = KEY_B},
+    {.name = "hand-added", .x = 88, .y = 172}, // the tab
+    {.name = "hand-moved-to", .keys = KEY_L | KEY_DLEFT},
+    {.name = "hand-to-tab", .x = 160, .y = 212, .dragX = -103, .dragY = -40},
+    {.name = "drawn", .x = 300, .y = 172},
+    {.name = "hand-2", .x = 56, .y = 172},
+    {.name = "", .keys = KEY_START},
+    {.name = "hand-remove-asks", .x = 230, .y = 158},
+    {.name = "hand-removed", .keys = KEY_A},
+    {.name = "hand-hidden", .x = 30, .y = 172},
+    {.name = "hand-shown", .x = 30, .y = 230},
+    {.name = "", .keys = KEY_START},
+    {.name = "search", .x = 90, .y = 100},
+    {.name = "", .keys = KEY_Y, .text = "leader"},
+    {.name = "search-taken", .keys = KEY_START},
+    {.name = "", .keys = KEY_X},
+    {.name = "", .keys = KEY_UP},
+    {.name = "stack-list-end", .keys = KEY_LEFT},
+    {.name = "stack-save", .keys = KEY_A},
+    {.name = "stack-saved", .keys = KEY_A},
+    {.name = "", .keys = KEY_X},
+    {.name = "", .keys = KEY_UP},
+    {.name = "stack-delete-asks", .keys = KEY_A},
+    {.name = "stack-deleted", .keys = KEY_A},
+    {.name = "", .keys = KEY_START},
+    {.name = "", .x = 230, .y = 71},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "second-deck", .keys = KEY_A},
+    {.name = "second-deck-played", .keys = KEY_A},
+    {.name = "", .keys = KEY_START},
+    {.name = "left", .x = 230, .y = 42},
+    {.name = "continued", .keys = KEY_A},
+    {.name = "", .keys = KEY_START},
+    {.name = "restart-asks", .x = 230, .y = 216},
+    {.name = "restarted", .keys = KEY_A}, // without asking for the deck, as set
+};
+
+#endif
 
 static unsigned s_step;
 static int s_stepFrame;
@@ -352,8 +485,10 @@ void inputRead(Input *input)
         input->touch.px = step->x + step->dragX * moved / 19;
         input->touch.py = step->y + step->dragY * moved / 19;
     }
+    if (step->l && s_stepFrame < 40)
+        input->held |= KEY_L;
     if (s_stepFrame < 40)
-        input->circle.dy = step->circleY;
+        input->circle.dy = step->circleY, input->circle.dx = step->circleX;
 }
 
 bool inputText(const char *hint, char *text, size_t size, bool number)
@@ -369,6 +504,16 @@ bool inputText(const char *hint, char *text, size_t size, bool number)
 bool inputLines(const char *hint, char *text, size_t size)
 {
     return inputText(hint, text, size, false);
+}
+
+void inputEnableShaking(bool enable)
+{
+    (void)enable;
+}
+
+bool inputShaken(void)
+{
+    return s_stepFrame == 0 && s_step < sizeof s_script / sizeof *s_script && s_script[s_step].shake;
 }
 
 // Framebuffers are stored in columns, bottom to top, as BGR.

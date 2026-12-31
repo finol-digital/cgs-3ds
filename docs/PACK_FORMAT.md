@@ -50,7 +50,8 @@ an image and property row.
 A client loads one language: its part of `LIDX` and `LSTR`. The part of `LIDX` has a string for each of:
 
 1. The labels: the name of the game, then for each of `cardProperties` its `display`, its `displayEmpty`
-   and the `display` of each of its `values`
+   and the `display` of each of its `values`. Then `gamePlayDeckName`, the `name` of each of `gamePlayZones`
+   and the `group` of each of `extras`; packs converted before 2027 lack these, which the number of labels tells
 2. The name of each `CARD`, `SETS` and `DECK` record
 3. The text of each property, as in `PROP`
 
@@ -80,4 +81,5 @@ such as `name`, `cardSize`, `cardProperties` and `gamePlayZones`. It differs in 
   `flag`, the bit CGS uses for it in searches such as `suit=4`
 - `extras`: left out if there are none
 - `gameStartDecks`: names of `DECK` entries
+- `gameBoardCards`: each of the `boards` has the index of its `image`. Boards without one are left out
 - `images`: image indexes for `cardBack`, `banner` and `playMat`, each left out if missing

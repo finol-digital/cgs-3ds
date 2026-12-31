@@ -1,0 +1,26 @@
+{
+  "name": "Table Test",
+  "autoUpdateUrl": "https://example.com/cgs.json",
+  "rulesUrl": "https://example.com/rules",
+  "cardProperties": [
+    { "name": "kind", "type": "string", "display": "Kind" }
+  ],
+  "extras": [{ "group": "Leaders", "property": "kind", "value": "Leader" }],
+  "deckPlayCards": [{ "cardQuery": "id:L1", "position": { "x": 0, "y": -1.5 }, "rotation": 0 }],
+  "gameBoardCards": [{ "card": "L1", "boards": [{ "id": "B1", "offsetMin": { "x": 1, "y": 1 }, "size": { "x": 6, "y": 3 } }] }],
+  "gameBoardUrls": [{ "id": "B1", "url": "https://example.com/B1.png" }],
+  "gameDefaultCardAction": "tap",
+  "gamePlayDeckPositions": [{ "x": -5, "y": -4 }, { "x": -2, "y": -4 }],
+  "gamePlayZones": [
+    { "type": "horizontal", "name": "Front row", "position": { "x": 0, "y": 3.5 }, "size": { "x": 11, "y": 4 }, "face": "up", "defaultCardAction": "rotate" },
+    { "type": "vertical", "position": { "x": 8, "y": 0 }, "size": { "x": 3, "y": 11 }, "face": "down" },
+    { "type": "dice", "name": "Roll here", "position": { "x": -8, "y": 1 }, "size": { "x": 3, "y": 4 } },
+    { "type": "area", "name": "Nothing", "position": { "x": 0, "y": 0 }, "size": { "x": 1, "y": 1 } }
+  ],
+  "gameStartDecks": [{ "name": "Test Deck", "url": "https://example.com/deck.txt" }],
+  "gameStartHandCount": 3,
+  "gameStartPointsCount": 20,
+  "playMatImageUrl": "https://example.com/PlayMat.png",
+  "playMatSize": { "x": 20, "y": 14 },
+  "playMatGridCellSize": { "x": 0, "y": 0 }
+}

@@ -13,6 +13,7 @@ public sealed record GameCard(Card Card, int Row, string BackId, string? ImagePa
 
 public sealed record GameDeck(string Name, IReadOnlyList<(GameCard Card, int Count)> Cards);
 
+/// <param name="Boards">The image file of each game board that has one, by the board's id.</param>
 public sealed record Game(
     CardGame Definition,
     IReadOnlyList<(string Path, PropertyDef Definition)> Properties,
@@ -23,5 +24,6 @@ public sealed record Game(
     string? CardBackPath,
     string? BannerPath,
     string? PlayMatPath,
+    IReadOnlyDictionary<string, string> Boards,
     IReadOnlyList<(string Code, LocalizationContext Texts)> Languages,
     IReadOnlyList<string> Warnings);

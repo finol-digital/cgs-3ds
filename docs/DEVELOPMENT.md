@@ -178,20 +178,40 @@ Games Management lists the games, here and in the Cards Explorer. **A** switches
 looks for new packs, and **X** deletes a game's pack, saved table and your decks for it from the SD card,
 after asking.
 
-When you play, the game's starting deck is
-shuffled and the opening hand dealt. The top screen shows the selected card and what the buttons do.
+### The table
+
+Single-player has the table of CGS, for one player. When a new game starts, you are asked whether to load the
+game's start decks (**Always** remembers that for this game), whether to play the cards that start in play, and how
+many cards to deal. The bottom screen has a bar with buttons, the table, a tab for each hand, and the cards of the
+current hand. The top screen shows the selected card and what the buttons do. **Help** in the menu lists the controls.
 
 - **Drag** a card to move it. This takes the top card off a stack. Drop it on another card to stack
   them, or at the bottom of the screen to hold it in your hand. Cards snap to the game's grid.
-- **Hold L and drag** to move a whole stack.
-- **Double tap** flips a card on the table, or rotates it in games such as Dominoes that say so.
-- **Circle Pad** moves the table, also while dragging.
-- **B** or **START** opens the menu to add dice and counters, deal again, choose another deck (the
-  game's or one you saved), or leave.
+- **Hold** a stack for half a second and then drag, or hold **L** and drag, to move the whole stack.
+- **Double tap** does what the game or zone says to a card: flip, rotate, tap, move or delete it. On a stack it shows
+  the cards, where you can take any of them out or put cards in between. On a die it rolls it.
+- Select something and press **X** for all that can be done with it: deal, view, shuffle, flip, rotate, tap, move
+  to a hand, zone or stack, save a stack as a deck, or delete. Buttons in the bar have the most common ones.
+- **Circle Pad**, or dragging an empty place, moves the table. Hold **L** and use the Circle Pad to zoom (up and
+  down) or turn it (left and right).
+- Tap a hand's tab to switch to it, or the current one to hide the hand. **+** adds another hand, up to six. Cards can
+  be dropped on tabs. **Draw** and **Deal** take cards from the deck that was loaded last.
+- Cards dropped into a row or column of the game (`gamePlayZones`) line up there. Tap a dice zone to roll the dice in
+  it; it shows their sum. Shaking the console rolls all dice.
+- Dice and counters have a color and a value you can set. A counter dropped on another one is added to it.
+- With nothing selected, the bar has your points (tap the number to enter them), **Search**, which puts the cards you
+  find on the table, and **Decks**, which adds another deck.
+- **B** or **START** opens the menu with the rest, such as the play settings, restarting, and leaving.
+
+Where decks go, extra decks, boards, the play mat and the grid follow the game's `cgs.json`. Differences from CGS:
+cards do not fly from place to place, the address of the rules is shown but not opened, the table has at most 1000 cards
+and 24 dice and counters, and the whole table is kept when you leave.
 
 The game is saved when you leave, and whenever you pause for a moment, to `cgs-3ds/saves` on the SD
 card. Picking the game again continues it. A saved game only fits the exact pack it was played with:
-after converting a game again with changes, a new game is dealt.
+after converting a game again with changes, a new game starts.
+
+Packs converted before 2027 lack boards, `cardRotationIdentifier`, and translated names of zones and extra decks.
 
 ## Deck Editor
 
@@ -244,7 +264,7 @@ filters have buttons to choose another, for all games. Searching finds both the 
 original text. The app itself is in English. Korean and Chinese need a font from the console's system,
 which emulators may lack; the game then stays in English.
 
-These choices are kept in `cgs-3ds/settings.json` on the SD card.
+These choices, and the play settings, are kept in `cgs-3ds/settings.json` on the SD card.
 
 Packs converted before 2026-12-31 have no enum values to choose from, translations or properties inside
 objects. Convert the game again to get them.
@@ -253,9 +273,12 @@ objects. Convert the game again to get them.
 
 - `app/tests/pack_test.c` tests the pack reader on the PC, including with damaged packs,
   `app/tests/table_test.c` the rules of the card table and saved games, `app/tests/search_test.c`
-  searching, and `app/tests/deck_test.c` reading and writing decks. The files say how to run them.
+  searching, and `app/tests/deck_test.c` reading and writing decks and setting up the table with them. The files say
+  how to run them.
 - `make -C app clean && make -C app SELFTEST=1` builds a version that plays a fixed script with the
   three built-in games, saves screenshots to `cgs-3ds/shot-*.ppm` on the SD card, then exits. Delete
   `cgs-3ds/selftest`, its saved games, decks and settings, before each run. Run
   `make -C app clean` again afterwards.
+- `SELFTEST=table` instead tests the table with the made-up game in `app/tests/table-game`, which has zones, boards,
+  extra decks and so on. Convert that folder like any other game, and have no other pack in the `cgs-3ds` folder.
 - **SELECT** in the app shows frame times, image load time and free memory.

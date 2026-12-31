@@ -31,6 +31,7 @@ static struct {
     int selected; // the page is that of the selected card
     Scroll touch; // only tells taps from drags, as pages do not scroll
     float cardW, cardH;
+    bool picking, pickedAll;
 } s;
 
 static void showFirst(void)
@@ -40,9 +41,10 @@ static void showFirst(void)
     s.view = (CardView){0};
 }
 
-const char *explorerOpen(Game *game)
+static const char *openFor(Game *game, bool picking)
 {
     s.game = game;
+    s.picking = picking;
     if (!finderOpen(&s.finder, game))
         return "Not enough memory";
     float scale = fminf(CARD_W / game->cardWidth, CARD_H / game->cardHeight);
@@ -52,9 +54,33 @@ const char *explorerOpen(Game *game)
     return NULL;
 }
 
+const char *explorerOpen(Game *game)
+{
+    return openFor(game, false);
+}
+
+const char *explorerOpenToPick(Game *game)
+{
+    return openFor(game, true);
+}
+
 void explorerClose(void)
 {
     finderClose(&s.finder);
+}
+
+int explorerPicked(const u32 **cards, const char **query)
+{
+    *cards = s.finder.cards + (s.pickedAll ? 0 : s.selected);
+    *query = s.finder.query;
+    return s.pickedAll ? s.finder.count : 1;
+}
+
+static ExplorerResult pick(bool all)
+{
+    s.pickedAll = all;
+    s.touch.touching = false;
+    return s.finder.count > 0 ? EXPLORER_PICKED : EXPLORER_OPEN;
 }
 
 // --- Cards ---
@@ -119,7 +145,7 @@ static ExplorerResult tap(int x, int y)
             showFirst();
     } else if (y >= FOOTER_Y) {
         if (x < GAMES_W)
-            return EXPLORER_GAMES;
+            return s.picking ? pick(true) : EXPLORER_GAMES;
         if (abs(x - BOTTOM_W / 2) <= PAGE_X)
             turnPage(x < BOTTOM_W / 2 ? -1 : 1);
     } else {
@@ -151,7 +177,7 @@ ExplorerResult explorerUpdate(const Input *input)
     }
     if (input->down & KEY_START) {
         s.touch.touching = false;
-        return EXPLORER_GAMES;
+        return s.picking ? pick(true) : EXPLORER_GAMES;
     }
     if (input->repeat & KEY_DRIGHT)
         selectCard(s.selected + 1);
@@ -171,6 +197,8 @@ ExplorerResult explorerUpdate(const Input *input)
 
     if (s.finder.count > 0) {
         cardViewShow(&s.view, s.game, s.finder.cards[s.selected]);
+        if (s.picking && (input->down & KEY_A))
+            return pick(false);
         if (input->down & KEY_A)
             cardViewFlip(&s.view);
         cardViewUpdate(&s.view, input);
@@ -192,11 +220,14 @@ void explorerDrawTop(void)
     drawBackground(TOP_W, 0, SCREEN_H);
     if (s.finder.count == 0) {
         drawText("No cards found", 20, 20, 0.7f, CLR_GOLD, 0);
-        drawText("Y: search   X: filter   START: games   B: main menu", 20, 212, 0.5f, CLR_GOLD_DARK, 0);
+        drawText(s.picking ? "Y: search   X: filter   B: back to the table"
+                           : "Y: search   X: filter   START: games   B: main menu",
+                 20, 212, 0.5f, CLR_GOLD_DARK, 0);
         return;
     }
     cardViewShow(&s.view, s.game, s.finder.cards[s.selected]);
-    cardViewDraw(&s.view, "A or Circle Pad: flip\nY: search   X: filter   START: games");
+    cardViewDraw(&s.view, s.picking ? "A: take this card   START: take all\nY: search   X: filter   B: back"
+                                    : "A or Circle Pad: flip\nY: search   X: filter   START: games");
 }
 
 // --- Bottom screen ---
@@ -214,7 +245,7 @@ static void drawFooter(void)
     C2D_DrawRectangle(0, FOOTER_Y + 2, 0.5f, BOTTOM_W, SCREEN_H - FOOTER_Y - 2, CLR_MAROON_DARK, CLR_MAROON_DARK,
                       CLR_PANEL, CLR_PANEL);
     float y = (FOOTER_Y + 2 + SCREEN_H) / 2, middle = BOTTOM_W / 2;
-    drawButton("Games", 2, FOOTER_Y + 4, GAMES_W - 4, SCREEN_H - FOOTER_Y - 6, false);
+    drawButton(s.picking ? "Take all" : "Games", 2, FOOTER_Y + 4, GAMES_W - 4, SCREEN_H - FOOTER_Y - 6, false);
     char text[48];
     snprintf(text, sizeof text, "%d / %d", currentPage() + 1, pageCount());
     drawTextCentered(text, middle, y, fminf(0.5f, 70 / textWidth(text, 1)), CLR_TEXT); // between the arrows

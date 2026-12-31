@@ -37,11 +37,11 @@ jobs:
             -o pack_test app/tests/pack_test.c app/source/pack.c
           ./pack_test packs/*.cgspack
           cc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
-            -o table_test app/tests/table_test.c app/source/{table,save,pack}.c -lm
+            -o table_test app/tests/table_test.c app/source/{table,save,text,pack}.c -lm
           ./table_test packs/*.cgspack
           cc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
             -o search_test app/tests/search_test.c app/source/{search,text}.c
           ./search_test
           cc -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
-            -o deck_test app/tests/deck_test.c app/source/{deck,decks,text,pack,save,table}.c -lm
+            -o deck_test app/tests/deck_test.c app/source/{deck,decks,text,pack,save,table,setup,search}.c -lm
           ./deck_test packs/*.cgspack

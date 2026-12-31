@@ -2,368 +2,279 @@
 
 #include "play.h"
 
-#include "decks.h"
-#include "save.h"
-#include "ui.h"
+#include "deckload.h"
+#include "decktext.h"
+#include "explorer.h"
+#include "playview.h"
+#include "settings.h"
+#include "text.h"
 
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
-#define HAND_Y 174 // the hand is below, the table above
-#define HAND_H (SCREEN_H - HAND_Y)
-#define HAND_MARGIN 5
-#define TABLE_CARD_W 36
-#define TABLE_CARD_H 50
-#define HAND_CARD_W 56
-#define HAND_CARD_H 56
 #define DRAG_DISTANCE 5
 #define DOUBLE_TAP_FRAMES 24
-#define ITEM_SIZE 30 // of dice and counters
+#define HOLD_FRAMES 30 // half a second, as in CGS
 #define ROLL_FRAMES 24
 #define SAVE_FRAMES 90 // without input, before saving
-#define HAND_IMAGES 48 // leaves half of the loaded images for the table
-#define PRELOAD_IMAGES 16
-#define MENU_ROW_H 38
-#define MENU_X 25
+#define TURN_SNAP 6    // degrees
 
-typedef enum { NOTHING, STACK, HAND, ITEM } Place;
+// What can be done, by buttons in the bar, in lists or in the menu
+enum {
+    DRAW, DEAL, VIEW, FLIP, FLIP_ALL, SHUFFLE, ROTATE, TAP, MOVE, MOVE_ALL, SAVE_DECK, DELETE, PLAY, PLAY_DOWN,
+    ROLL, VALUE, SIDES, COLOR, PLUS, MINUS,
+    POINTS_DOWN, POINTS, POINTS_UP, SEARCH, DECKS,
+    ADD_DIE, ADD_COUNTER, ADD_HAND, REMOVE_HAND, ROLL_ALL, RESET_VIEW, SETTINGS, HELP, RESTART, LEAVE, KEEP_PLAYING,
+};
 
-typedef struct {
-    Place place;
-    int index;
-} Selection;
+enum { SET_START, SET_STACK, SET_VIEW, SET_OVERLAP, SET_SIZE, SET_ROLL, SET_SHAKE, SET_SIDES, SET_ACTIONS, SET_NAME, SET_RULES };
 
-typedef enum { NO_MENU, MAIN_MENU, DECK_MENU } Menu;
-
-enum { KEEP_PLAYING, ADD_DIE, ADD_COUNTER, DEAL_AGAIN, OTHER_DECK, LEAVE, MAIN_ROWS };
-static const char *const s_mainRows[MAIN_ROWS] = {"Keep playing", "Add a die",      "Add a counter",
-                                                  "Deal again",   "Other deck...", "Save and leave"};
-static const int s_sides[] = {4, 6, 8, 10, 12, 20, 100};
-#define SIDES (int)(sizeof s_sides / sizeof *s_sides)
+typedef enum { NO_DIALOG, LIST, QUESTION, DEALING, LOADING, SAVING, SEARCHING, HELPING } Dialog;
+typedef enum { FOR_ACTION, FOR_START, FOR_MOVE, FOR_COLOR, FOR_SETTINGS } Purpose; // of the list
+typedef enum { ASK_PLAY, ASK_SHUFFLE, ASK_DELETE, ASK_REMOVE_HAND, ASK_ROLL, ASK_RESTART } Asking;
 
 static struct {
-    const Game *game;
-    Table table;
-    float scale;        // pixels per inch on the table
-    float viewX, viewY; // table position in the middle of the visible part
-    float handW, handH; // card size in the hand
-    Selection selected;
-
-    u32 deck;   // decksId() of the one chosen by the player, or PACK_NONE for the starting decks
-    char notice[96]; // shown until the next button or touch
-    int rollFrames, rollItem;
-
-    Menu menu;
-    int menuRow;
-    Scroll menuScroll;
-
     const char *deckFolder;
-    DeckEntry decks[DECKS_MAX]; // to choose from
-    int deckCount;
+    Search search; // for its reprints, and the cards that start in play
+
+    Dialog dialog;
+    List list;
+    Purpose purpose;
+    TablePlace targets[LIST_MAX]; // of the list to move to
+    bool movingAll;               // the stack, not just a card
+    Asking asking;
+    char question[256];
+    int dealCount;
+    int zone; // whose dice to roll
+    Deck deck; // that is loaded or saved
+    Setup setups[GAME_MAX_START_DECKS]; // of the decks that were just loaded
+    int setupCount;
 
     char savePath[256];
     size_t savedLength; // what the file holds, to not write the same again
     u8 saved[SAVE_MAX_SIZE], saving[SAVE_MAX_SIZE];
     int idleFrames;
-    bool saveFailed;
+    bool saveFailed, leaving;
 
-    // Touch. While dragging, the moved stack or item is selected, and a stack is the topmost one.
-    bool touching, dragging;
+    // Touch
+    enum { NO_TOUCH, TOUCHING, DRAGGING, PANNING, SCROLLING } touch;
+    Area area;
     Selection touched;
-    int startX, startY, touchX, touchY;
+    int startX, startY;
     float grabX, grabY; // from the touch to the center of the stack, in pixels
-    int sinceTap;       // frames since the last tap
+    int heldFrames, sinceTap; // frames since the last tap
+    bool turning; // the view
 } s;
 
-// --- Layout ---
+#define table (&g_play.table)
+#define NOTICE(...) snprintf(g_play.notice, sizeof g_play.notice, __VA_ARGS__)
 
-static float screenX(float x)
+// --- Dialogs ---
+
+static void ask(Asking asking, const char *text)
 {
-    return BOTTOM_W / 2 + (x - s.viewX) * s.scale;
+    s.asking = asking;
+    s.dialog = QUESTION;
+    textCopy(s.question, sizeof s.question, text, strlen(text));
 }
 
-static float screenY(float y)
+static void openList(Purpose purpose, const char *title, int columns)
 {
-    return HAND_Y / 2 + (y - s.viewY) * s.scale;
+    listStart(&s.list, title, columns);
+    s.purpose = purpose;
+    s.dialog = LIST;
 }
 
-static float tableX(float x)
+static const char *stackTitle(int stack)
 {
-    return (x - BOTTOM_W / 2) / s.scale + s.viewX;
+    static char text[TABLE_NAME + 16];
+    const char *name = tableName(table, stack);
+    snprintf(text, sizeof text, "%s (%d)", *name ? name : "Stack", table->stacks[stack].count);
+    return text;
 }
 
-static float tableY(float y)
+static const char *cardName(TablePlace place)
 {
-    return (y - HAND_Y / 2) / s.scale + s.viewY;
+    const TableCard *card = &table->cards[tableCardAt(table, place)];
+    return card->faceUp || g_play.selected.place == VIEWED ? packCardName(&g_play.game->pack, &g_play.game->pack.cards[card->card]) : "this card";
 }
 
-static float clamp(float value, float low, float high)
+static void openDeal(int count)
 {
-    return fmaxf(low, fminf(high, value));
-}
-
-static void moveView(float x, float y)
-{
-    // Up to the edge of the mat, plus a little so that cards on the edge are fully visible.
-    const TableLayout *layout = &s.table.layout;
-    float margin = fmaxf(layout->cardWidth, layout->cardHeight) / 2 + 0.2f;
-    float limitX = fmaxf(0, layout->matWidth / 2 + margin - BOTTOM_W / 2 / s.scale);
-    float limitY = fmaxf(0, layout->matHeight / 2 + margin - HAND_Y / 2 / s.scale);
-    s.viewX = clamp(x, -limitX, limitX);
-    s.viewY = clamp(y, -limitY, limitY);
-}
-
-static float handSpacing(void)
-{
-    int count = s.table.handCount;
-    float room = BOTTOM_W - 2 * HAND_MARGIN - s.handW;
-    return count > 1 ? fminf(s.handW + 4, room / (count - 1)) : 0;
-}
-
-static float handX(int index)
-{
-    float width = handSpacing() * (s.table.handCount - 1) + s.handW;
-    return (BOTTOM_W - width) / 2 + index * handSpacing();
-}
-
-static int handAt(float x)
-{
-    for (int i = s.table.handCount - 1; i >= 0; i--)
-        if (x >= handX(i) && x < handX(i) + s.handW)
-            return i;
-    return -1;
-}
-
-// The index a card dropped into the hand gets.
-static int handGap(float x)
-{
-    int index = 0;
-    while (index < s.table.handCount && x > handX(index) + fminf(s.handW, handSpacing() ? handSpacing() : s.handW) / 2)
-        index++;
-    return index;
-}
-
-// --- Selection ---
-
-static void selectStack(int stack)
-{
-    s.selected = (Selection){STACK, stack};
-}
-
-static void selectHand(int index)
-{
-    if (index >= s.table.handCount)
-        index = s.table.handCount - 1;
-    s.selected = index >= 0 ? (Selection){HAND, index} : (Selection){NOTHING, 0};
-}
-
-static int itemAt(float x, float y)
-{
-    for (int i = s.table.itemCount - 1; i >= 0; i--)
-        if (fabsf(screenX(s.table.items[i].x) - x) <= ITEM_SIZE / 2 &&
-            fabsf(screenY(s.table.items[i].y) - y) <= ITEM_SIZE / 2)
-            return i;
-    return -1;
-}
-
-static TableCard *selectedCard(void)
-{
-    if (s.selected.place == STACK)
-        return &s.table.cards[s.table.stacks[s.selected.index].top];
-    if (s.selected.place == HAND)
-        return &s.table.cards[s.table.hand[s.selected.index]];
-    return NULL;
-}
-
-static void selectionCenter(Selection selection, float *x, float *y)
-{
-    if (selection.place == HAND) {
-        *x = handX(selection.index) + s.handW / 2;
-        *y = HAND_Y + HAND_H / 2;
-    } else if (selection.place == ITEM) {
-        *x = screenX(s.table.items[selection.index].x);
-        *y = fminf(screenY(s.table.items[selection.index].y), HAND_Y - 1);
-    } else {
-        *x = screenX(s.table.stacks[selection.index].x);
-        *y = fminf(screenY(s.table.stacks[selection.index].y), HAND_Y - 1);
+    int deck = tableDeck(table);
+    if (deck < 0) {
+        NOTICE("There are no cards to deal");
+        return;
     }
+    s.dealCount = count < table->stacks[deck].count ? count : table->stacks[deck].count;
+    s.dialog = DEALING;
 }
 
-// Selects the nearest card in the direction, preferring those straight ahead.
-static void moveSelection(int dx, int dy)
+// --- Loading decks ---
+
+static bool handsEmpty(void)
 {
-    if (s.selected.place == NOTHING) {
-        if (s.table.handCount > 0)
-            selectHand(0);
-        else if (s.table.stackCount > 0)
-            selectStack(s.table.stackCount - 1);
-    } else {
-        float fromX, fromY, best = INFINITY;
-        Selection next = s.selected;
-        selectionCenter(s.selected, &fromX, &fromY);
-        int stacks = s.table.stackCount, items = s.table.itemCount;
-        for (int i = 0; i < stacks + items + s.table.handCount; i++) {
-            Selection other = i < stacks           ? (Selection){STACK, i}
-                              : i < stacks + items ? (Selection){ITEM, i - stacks}
-                                                   : (Selection){HAND, i - stacks - items};
-            // Left and right stay in the hand.
-            if (dx && (other.place == HAND) != (s.selected.place == HAND))
-                continue;
-            float x, y;
-            selectionCenter(other, &x, &y);
-            float ahead = (x - fromX) * dx + (y - fromY) * dy;
-            float aside = fabsf((x - fromX) * dy) + fabsf((y - fromY) * dx);
-            if (ahead > 0.5f && ahead + 2 * aside < best) {
-                best = ahead + 2 * aside;
-                next = other;
-            }
+    for (int i = 0; i < table->handCount; i++)
+        if (table->hands[i].count > 0)
+            return false;
+    return true;
+}
+
+static void offerHand(void)
+{
+    if (g_play.game->startHand > 0 && handsEmpty() && tableDeck(table) >= 0)
+        openDeal(g_play.game->startHand);
+}
+
+// Asks whether to play the cards that start in play, and then how many to deal.
+static void afterLoading(void)
+{
+    char text[sizeof s.question] = "Play ";
+    int count = 0;
+    for (int i = 0; i < s.setupCount; i++)
+        for (int p = 0; p < s.setups[i].playCount; p++) {
+            const Pack *pack = &g_play.game->pack;
+            const char *name = packCardName(pack, &pack->cards[table->cards[s.setups[i].plays[p].card].card]);
+            size_t length = strlen(text);
+            if (length + strlen(name) + 8 < sizeof text)
+                snprintf(text + length, sizeof text - length, "%s'%s'", count > 0 ? ", " : "", name);
+            count++;
         }
-        s.selected = next;
-    }
-
-    if (s.selected.place == STACK || s.selected.place == ITEM) {
-        bool item = s.selected.place == ITEM;
-        float x = item ? s.table.items[s.selected.index].x : s.table.stacks[s.selected.index].x;
-        float y = item ? s.table.items[s.selected.index].y : s.table.stacks[s.selected.index].y;
-        float roomX = BOTTOM_W / 2 / s.scale - s.table.layout.cardWidth;
-        float roomY = HAND_Y / 2 / s.scale - s.table.layout.cardHeight / 2;
-        moveView(clamp(s.viewX, x - roomX, x + roomX),
-                 clamp(s.viewY, y - roomY, y + roomY));
+    if (count > 0) {
+        strcat(text, "?");
+        ask(ASK_PLAY, text);
+    } else {
+        offerHand();
     }
 }
 
-// --- Actions ---
-
-static TableLayout gameLayout(void)
+static bool addDeck(const DeckMissing *missing)
 {
-    const Game *game = s.game;
-    return (TableLayout){game->cardWidth, game->cardHeight, game->matWidth, game->matHeight,
-                         game->gridX,     game->gridY};
+    if (missing->count > 0)
+        NOTICE("This game does not have %d of the cards of this deck", missing->count);
+    else if (missing->excess > 0)
+        NOTICE("%d cards of this deck did not fit", missing->excess);
+    Setup *setup = &s.setups[s.setupCount];
+    if (!setupDeck(setup, table, g_play.game, &s.search, &s.deck, playVisible())) {
+        NOTICE(s.deck.count == 0 ? "This deck is empty" : "The table has no room for so many cards");
+        return false;
+    }
+    s.setupCount++;
+    int stack = tableDeck(table);
+    playSelectStack(stack);
+    playShow(table->stacks[stack].x, table->stacks[stack].y);
+    return true;
 }
 
-static void findDecks(void)
+static void loadStartDecks(void)
 {
-    s.deckCount = decksFind(s.game, s.deckFolder, s.decks);
-}
-
-static const char *loadFile(u32 id, Deck *deck, DeckMissing *missing)
-{
-    findDecks();
-    for (int i = 0; i < s.deckCount; i++)
-        if (decksId(&s.decks[i]) == id)
-            return decksLoad(s.game, s.deckFolder, &s.decks[i], deck, missing);
-    return "This deck is no longer on the SD card";
-}
-
-// Starts over with the deck, or with the starting decks if it is PACK_NONE. Returns NULL, or a
-// message; the table is unchanged then.
-static const char *deal(u32 deck)
-{
-    const Game *game = s.game;
-    static Deck chosen;
     static DeckMissing missing;
-    bool isFile = deck != PACK_NONE && (deck & SAVE_PLAYER_DECK);
-    int count = deck == PACK_NONE ? game->startDeckCount : 1, total = 0;
-    const u32 *decks = deck == PACK_NONE ? game->startDecks : &deck;
-    if (count == 0)
-        return "This game has no starting deck";
-    if (isFile) {
-        const char *error = loadFile(deck, &chosen, &missing);
-        if (error)
-            return error;
+    s.setupCount = 0;
+    for (int i = 0; i < g_play.game->startDeckCount; i++) {
+        deckReadBuiltIn(&s.deck, g_play.game, g_play.game->startDecks[i], &missing);
+        addDeck(&missing);
     }
-    for (int i = 0; i < count; i++) {
-        int size = isFile ? chosen.count : tableDeckSize(&game->pack, decks[i]);
-        total += size;
-        if (size == 0 || total > TABLE_MAX_CARDS)
-            return "This deck is empty or too large";
-    }
-    if (isFile && (missing.count > 0 || missing.excess > 0))
-        snprintf(s.notice, sizeof s.notice, "%d cards of this deck are missing, and %d did not fit", missing.count,
-                 missing.excess);
+    afterLoading();
+}
 
+static void openDecks(void)
+{
+    deckLoadOpen(g_play.game, s.search.reprint, s.deckFolder);
+    s.dialog = LOADING;
+}
+
+static void applySettings(void)
+{
+    static const float steps[] = {1.04f, 0.5f, 0.2f}; // as in CGS
+    table->layout.keepSingle = !g_settings.autoStack;
+    table->layout.rowStep = steps[g_settings.overlap];
+    tableArrange(table);
+    inputEnableShaking(g_settings.shakeDice);
+}
+
+static void clearTable(void)
+{
 #ifdef SELFTEST
     u64 seed = 1;
 #else
     u64 seed = svcGetSystemTick() ^ osGetTime() << 32;
 #endif
-    TableLayout layout = gameLayout();
-    tableClear(&s.table, &layout, seed);
-    s.deck = deck;
-    s.rollFrames = 0;
-    moveView(0, 0);
-
-    // From the top left corner of the view, in rows as wide as the view or the mat.
-    float left = fmaxf(tableX(0) + layout.cardWidth / 2 + 0.4f, -layout.matWidth / 2);
-    float right = fminf(tableX(BOTTOM_W) - layout.cardWidth / 2, layout.matWidth / 2);
-    float x = left, y = fmaxf(tableY(0) + layout.cardHeight / 2 + 0.4f, -layout.matHeight / 2);
-    for (int i = 0; i < count; i++) {
-        if (x > right) {
-            x = left;
-            y += layout.cardHeight + layout.gridY;
-        }
-        float gridX = ceilf(x / layout.gridX) * layout.gridX;
-        float gridY = fminf(ceilf(y / layout.gridY) * layout.gridY, layout.matHeight / 2);
-        int stack = isFile ? tableAddCards(&s.table, chosen.cards, chosen.count, gridX, gridY)
-                           : tableAddDeck(&s.table, &game->pack, decks[i], gridX, gridY);
-        tableShuffle(&s.table, stack);
-        x += layout.cardWidth + 2 * layout.gridX;
-    }
-    // Leave at least one card, so that there is a deck to draw from.
-    for (int i = 0; i < game->startHand && s.table.stacks[0].count > 1; i++)
-        tableDraw(&s.table, 0, s.table.handCount);
-    if (game->startPoints > 0)
-        tableAddItem(&s.table, 0, game->startPoints, tableX(BOTTOM_W - ITEM_SIZE), tableY(ITEM_SIZE));
-    selectStack(0);
-    s.sinceTap = DOUBLE_TAP_FRAMES;
-    return NULL;
+    TableLayout layout = setupLayout(g_play.game);
+    tableClear(table, &layout, seed);
+    table->points = g_play.game->startPoints;
+    applySettings();
+    g_play.selected = (Selection){NOTHING, 0};
+    g_play.viewing = 0;
+    g_play.rolling = 0;
+    g_play.viewX = g_play.viewY = 0;
+    playSetZoom(1, 0);
 }
 
-const char *playStart(const Game *game, const char *savePath, const char *deckFolder)
+static void startAgain(void)
+{
+    const Game *game = g_play.game;
+    clearTable();
+    if (game->startDeckCount == 0) {
+        openDecks();
+    } else if (settingsAlwaysLoads(game->id)) {
+        loadStartDecks();
+    } else {
+        char text[LIST_TEXT * 2] = "Load ";
+        for (int i = 0; i < game->startDeckCount; i++) {
+            size_t length = strlen(text);
+            snprintf(text + length, sizeof text - length, "%s'%s'", i ? " and " : "",
+                     packDeckName(&game->pack, game->startDecks[i]));
+        }
+        textCopy(text + strlen(text), sizeof text - strlen(text), "?", 1);
+        openList(FOR_START, text, 1);
+        listAdd(&s.list, 0, "Yes");
+        listAdd(&s.list, 1, "No, another deck...");
+        listAdd(&s.list, 2, "Always");
+    }
+}
+
+// --- Starting and saving ---
+
+const char *playStart(Game *game, const char *savePath, const char *deckFolder)
 {
     memset(&s, 0, sizeof s);
-    s.game = game;
+    memset(&g_play, 0, sizeof g_play);
+    g_play.game = game;
     s.deckFolder = deckFolder;
     s.sinceTap = DOUBLE_TAP_FRAMES;
     snprintf(s.savePath, sizeof s.savePath, "%s", savePath);
-    s.scale = fminf(TABLE_CARD_W / game->cardWidth, TABLE_CARD_H / game->cardHeight);
-    float handScale = fminf(HAND_CARD_W / game->cardWidth, HAND_CARD_H / game->cardHeight);
-    s.handW = roundf(game->cardWidth * handScale);
-    s.handH = roundf(game->cardHeight * handScale);
+    if (!searchOpen(&s.search, game))
+        return "Not enough memory";
+    float handScale = fminf(54 / game->cardWidth, 52 / game->cardHeight);
+    g_play.handW = roundf(game->cardWidth * handScale);
+    g_play.handH = roundf(game->cardHeight * handScale);
 
-    TableLayout layout = gameLayout();
     SaveView view;
-    tableClear(&s.table, &layout, 0);
-    if (saveRead(savePath, &s.table, &view, &game->pack, s.saving)) {
-        s.deck = view.deck;
-        moveView(view.viewX, view.viewY);
+    clearTable();
+    if (saveRead(savePath, table, &view, &game->pack, s.saving)) {
+        applySettings();
+        playSetZoom(view.zoom > 0 ? view.zoom : 1, view.angle);
+        playMoveView(view.viewX, view.viewY);
         return NULL;
     }
-    if (game->startDeckCount == 0) {
-        // Choose one of the player's.
-        findDecks();
-        if (s.deckCount == 0)
-            return "This game has no deck. Press X to make one.";
-        tableClear(&s.table, &layout, 0);
-        s.deck = PACK_NONE;
-        s.menu = DECK_MENU;
-        return NULL;
-    }
-    const char *error = deal(PACK_NONE);
-    if (!error && saveExists(savePath))
-        snprintf(s.notice, sizeof s.notice, "The saved game does not fit this version of the game pack");
-    return error;
+    startAgain();
+    if (saveExists(savePath))
+        NOTICE("The saved game does not fit this version of the game pack");
+    return NULL;
 }
 
-bool playSave(void)
+static bool save(void)
 {
-    SaveView view = {s.deck, s.viewX, s.viewY};
-    size_t length = saveEncode(&s.table, &view, &s.game->pack, s.saving);
+    SaveView view = {g_play.viewX, g_play.viewY, g_play.zoom, g_play.angle};
+    if (table->cardCount == 0 && table->itemCount == 0)
+        return true; // nothing has begun
+    size_t length = saveEncode(table, &view, &g_play.game->pack, s.saving);
     if (length == s.savedLength && memcmp(s.saving, s.saved, length) == 0)
         return true;
     if (!saveWrite(s.savePath, s.saving, length)) {
-        snprintf(s.notice, sizeof s.notice, "The game could not be saved to the SD card");
+        NOTICE("The game could not be saved to the SD card");
         return false;
     }
     memcpy(s.saved, s.saving, length);
@@ -371,180 +282,792 @@ bool playSave(void)
     return true;
 }
 
+void playClose(void)
+{
+    save(); // does nothing if it was saved already
+    settingsSave();
+    inputEnableShaking(false);
+    if (s.dialog == SEARCHING)
+        explorerClose();
+    searchClose(&s.search);
+}
+
+// --- Cards ---
+
+static void findSpace(float *x, float *y)
+{
+    SetupArea area = playVisible();
+    if (tableFindSpace(table, area.left, area.top, area.right, area.bottom, x, y))
+        return;
+    *x = g_play.viewX;
+    *y = g_play.viewY;
+}
+
+// Moves a card, to free space if it goes to the table. Selects it, or the next one in the hand so that
+// several can be played in a row.
+static void moveCard(TablePlace from, TablePlace to)
+{
+    Selection before = g_play.selected;
+    bool lone = from.kind == ON_STACK && table->stacks[from.index].count == 1;
+    if (to.kind == ON_TABLE) {
+        findSpace(&to.x, &to.y);
+        to.rotation = setupRotation(g_play.game, table->cards[tableCardAt(table, from)].card);
+    }
+    int card = tableCardAt(table, from);
+    TablePlace now = tableMove(table, from, to);
+    if (to.kind == ON_TABLE) {
+        if (before.place == VIEWED)
+            table->cards[card].faceUp = true; // as it was shown
+        now.index = tableDrop(table, now.index);
+    }
+    if (before.place == HAND)
+        playSelectHand(before.index);
+    else if (before.place == VIEWED && playViewed() >= 0) {
+        int last = table->stacks[playViewed()].count - 1;
+        g_play.selected.index = (int)before.index < last ? (int)before.index : last;
+    } else if (now.kind == ON_STACK)
+        playSelectStack(now.index);
+    else if (now.index == table->currentHand && (lone || before.place == VIEWED) && !g_play.handHidden)
+        playSelectHand(now.position);
+}
+
+static TablePlace currentHand(void)
+{
+    return (TablePlace){.kind = IN_HAND, .index = table->currentHand, .position = -1};
+}
+
+static void flipCard(TablePlace place)
+{
+    TableCard *card = &table->cards[tableCardAt(table, place)];
+    card->faceUp = !card->faceUp;
+}
+
+static void openMove(bool all)
+{
+    TablePlace from;
+    if (!playSelectedCard(&from))
+        return;
+    bool alone = from.kind == ON_STACK && table->stacks[from.index].count == 1;
+    int count = 0;
+    char title[LIST_TEXT * 2];
+    s.movingAll = all;
+    snprintf(title, sizeof title, "Move %s to", all ? stackTitle(from.index) : cardName(from));
+    openList(FOR_MOVE, title, 1);
+#define TARGET(...) if (count < LIST_MAX) listAdd(&s.list, count, __VA_ARGS__), s.targets[count++]
+    if (!alone && !all)
+        TARGET("The table") = (TablePlace){.kind = ON_TABLE};
+    for (int i = 0; i < table->handCount; i++)
+        if (from.kind != IN_HAND || from.index != i)
+            TARGET(i == table->currentHand && table->handCount == 1 ? "Hand" : "Hand %d", i + 1) =
+                (TablePlace){.kind = IN_HAND, .index = i, .position = -1};
+    for (int i = 0; i < table->layout.zoneCount && !all; i++) {
+        const GameZone *zone = &g_play.game->zones[i];
+        if (zone->kind != ZONE_DICE && !(alone && table->stacks[from.index].zone == i))
+            TARGET("%s", zone->title[0] ? zone->title : zone->kind == ZONE_ROW ? "Row of cards" : "Column of cards") =
+                (TablePlace){.kind = IN_ZONE, .index = i, .position = -1};
+    }
+    for (int i = table->stackCount - 1; i >= 0; i--)
+        if (table->stacks[i].count > 1 && !(from.kind == ON_STACK && from.index == i))
+            TARGET("%s", stackTitle(i)) = (TablePlace){.kind = ON_STACK, .index = i};
+    if (from.kind == ON_STACK && !alone && !all)
+        TARGET("The bottom of the stack") = (TablePlace){.kind = ON_STACK, .index = from.index, .position = -1};
+#undef TARGET
+}
+
+static void moveTo(TablePlace to)
+{
+    TablePlace from;
+    if (!playSelectedCard(&from))
+        return;
+    if (!s.movingAll) {
+        moveCard(from, to);
+    } else if (to.kind == IN_HAND) {
+        tableMoveAll(table, from.index, to.index, -1);
+        g_play.selected = (Selection){NOTHING, 0};
+    } else {
+        playSelectStack(tableStackOn(table, from.index, to.index));
+    }
+}
+
+static void saveStack(void)
+{
+    int stack = playSelectedStack();
+    if (stack < 0)
+        return;
+    char date[16] = "2027-01-01";
+#ifndef SELFTEST
+    time_t now = time(NULL);
+    strftime(date, sizeof date, "%Y-%m-%d", localtime(&now));
+#endif
+    const char *name = tableName(table, stack);
+    snprintf(s.deck.name, sizeof s.deck.name, "%.60s %s", *name ? name : g_play.game->originalName, date);
+    s.deck.count = 0;
+    for (int card = table->stacks[stack].top; card >= 0; card = table->cards[card].below)
+        deckInsert(&s.deck, s.deck.count, table->cards[card].card);
+    deckTextSave(g_play.game, s.search.reprint, s.deckFolder, &s.deck, "");
+    s.dialog = SAVING;
+}
+
+static void viewStack(int stack)
+{
+    g_play.viewing = playViewed() == stack ? 0 : table->stacks[stack].id;
+    g_play.viewerScroll = 0;
+}
+
+static void askToDelete(void)
+{
+    TablePlace place;
+    char text[sizeof s.question];
+    if (!playSelectedCard(&place))
+        return;
+    int stack = playSelectedStack();
+    if (stack >= 0 && table->stacks[stack].count > 1)
+        snprintf(text, sizeof text, "Delete %s?", stackTitle(stack));
+    else
+        snprintf(text, sizeof text, "Delete %s?", cardName(place));
+    ask(ASK_DELETE, text);
+}
+
+static void deleteSelected(void)
+{
+    TablePlace place;
+    if (!playSelectedCard(&place))
+        return;
+    if (g_play.selected.place == STACK)
+        tableDeleteStack(table, place.index);
+    else
+        tableDelete(table, place);
+    if (g_play.selected.place == HAND)
+        playSelectHand(place.position);
+    else
+        g_play.selected = (Selection){NOTHING, 0};
+}
+
+static void takeResults(void)
+{
+    const u32 *cards;
+    const char *query;
+    int count = explorerPicked(&cards, &query);
+    float x, y;
+    findSpace(&x, &y);
+    int stack = tableAddCards(table, cards, count, count == 1, x, y);
+    if (stack < 0) {
+        NOTICE("The table has no room for so many cards");
+        return;
+    }
+    if (count > 1)
+        tableSetName(table, stack, *query ? query : "All cards");
+    else
+        table->stacks[stack].rotation = setupRotation(g_play.game, cards[0]);
+    playSelectStack(tableDrop(table, stack));
+}
+
+// --- Dice and counters ---
+
 // Finds a place for a die or counter that covers no other, starting in the middle of the view.
 static void addItem(int sides, int value)
 {
-    const int step = ITEM_SIZE + 6, columns = 7;
+    const float step = playItemSize() + 6;
+    const int columns = fmaxf(1, (BOTTOM_W - step) / step);
     float x = 0, y = 0;
     for (int i = 0; i < TABLE_MAX_ITEMS; i++) {
-        int column = i % columns; // 0, 1, -1, 2, -2, ...
+        int column = i % columns, row = i / columns; // 0, 1, -1, 2, -2, ...
         x = BOTTOM_W / 2 + (column + 1) / 2 * (column % 2 ? step : -step);
-        y = HAND_Y / 2 + (i / columns - 1) * step;
-        if (itemAt(x, y) < 0)
+        y = (BAR_H + playTableBottom()) / 2 + (row + 1) / 2 * (row % 2 ? -step : step);
+        if (playItemAt(x, y) < 0)
             break;
     }
-    int item = tableAddItem(&s.table, sides, value, tableX(x), tableY(y));
+    float tableX, tableY;
+    playToTable(x, y, &tableX, &tableY);
+    int item = tableAddItem(table, sides, value, TABLE_WHITE, tableX, tableY);
     if (item >= 0)
-        s.selected = (Selection){ITEM, item};
+        g_play.selected = (Selection){ITEM, item};
     else
-        snprintf(s.notice, sizeof s.notice, "There is no room for more dice and counters");
+        NOTICE("There is no room for more dice and counters");
 }
 
 static void roll(int item)
 {
-    tableRoll(&s.table, item);
-    s.rollItem = item;
-    s.rollFrames = ROLL_FRAMES;
+    if (g_play.rollFrames == 0)
+        g_play.rolling = 0;
+    tableRoll(table, item);
+    g_play.rolling |= 1u << item;
+    g_play.rollFrames = ROLL_FRAMES;
 }
 
-// Finds a place for a card from the hand that covers no other card, in reading order.
-static void findSpace(float *x, float *y)
+// Those in a zone, or all if it is negative.
+static int rollAll(int zone)
 {
-    const TableLayout *layout = &s.table.layout;
-    float left = tableX(0) + layout->cardWidth / 2, right = tableX(BOTTOM_W) - layout->cardWidth / 2;
-    float top = tableY(0) + layout->cardHeight / 2, bottom = tableY(HAND_Y) - layout->cardHeight / 2;
-    float limitX = layout->matWidth / 2, limitY = layout->matHeight / 2;
-    for (*y = ceilf(fmaxf(top, -limitY) / layout->gridY) * layout->gridY; *y <= fminf(bottom, limitY);
-         *y += layout->gridY)
-        for (*x = ceilf(fmaxf(left, -limitX) / layout->gridX) * layout->gridX; *x <= fminf(right, limitX);
-             *x += layout->gridX) {
-            bool free = true;
-            for (int i = 0; i < s.table.stackCount && free; i++) {
-                const TableStack *stack = &s.table.stacks[i];
-                bool turned = fabsf(sinf(C3D_AngleFromDegrees(stack->rotation))) > 0.5f;
-                float width = turned ? layout->cardHeight : layout->cardWidth;
-                float height = turned ? layout->cardWidth : layout->cardHeight;
-                free = fabsf(stack->x - *x) >= (width + layout->cardWidth) / 2 ||
-                       fabsf(stack->y - *y) >= (height + layout->cardHeight) / 2;
-            }
-            if (free)
-                return;
-        }
-    *x = s.viewX;
-    *y = s.viewY;
+    int count = 0;
+    for (int i = 0; i < table->itemCount; i++) {
+        const TableItem *item = &table->items[i];
+        if (item->sides == 0 || (zone >= 0 && tableZoneAt(table, item->x, item->y, 1 << ZONE_DICE) != zone))
+            continue;
+        roll(i);
+        count++;
+    }
+    return count;
 }
 
-static void playFromHand(int index, bool faceUp)
+static bool typeNumber(const char *hint, int *value)
 {
-    float x, y;
-    findSpace(&x, &y);
-    tableDrop(&s.table, tablePlay(&s.table, index, faceUp, x, y));
-    selectHand(index); // the next card, so that several can be played in a row
+    char text[8];
+    int32_t number;
+    snprintf(text, sizeof text, "%d", *value);
+    if (!inputText(hint, text, sizeof text, true) || !textInteger(text, strlen(text), &number))
+        return false;
+    *value = number;
+    return true;
 }
 
-static void drawFrom(int stack)
+static void openColors(void)
 {
-    bool last = s.table.stacks[stack].count == 1;
-    tableDraw(&s.table, stack, s.table.handCount);
-    if (last)
-        selectHand(s.table.handCount - 1);
+    static const char *const names[TABLE_COLORS] = {"White", "Red", "Green", "Blue", "Gray"};
+    openList(FOR_COLOR, "Color", 1);
+    for (int i = 0; i < TABLE_COLORS; i++)
+        listAdd(&s.list, i, "%s", names[i]);
+    s.list.focus = table->items[g_play.selected.index].color;
 }
 
-static void actOnItem(const Input *input)
+static void actOnItem(int action, int step)
 {
-    int index = s.selected.index, sides = s.table.items[index].sides;
-    if (input->down & KEY_X) {
-        tableRemoveItem(&s.table, index);
-        s.rollFrames = 0;
-        s.selected = (Selection){NOTHING, 0};
-    } else if (sides > 0) {
-        if (input->down & KEY_A) {
-            roll(index);
-        } else if (input->down & KEY_Y) {
-            int next = 0;
-            while (next < SIDES && s_sides[next] <= sides)
-                next++;
-            tableSetSides(&s.table, index, s_sides[next % SIDES]);
-            s.rollFrames = 0;
-        }
-    } else {
-        // Holding a button keeps counting.
-        int step = input->held & KEY_L ? 10 : 1;
-        if (input->repeat & KEY_A)
-            tableCount(&s.table, index, step);
-        else if (input->repeat & KEY_Y)
-            tableCount(&s.table, index, -step);
+    int index = g_play.selected.index;
+    TableItem *item = &table->items[index];
+    int number = action == SIDES ? item->sides : item->value;
+    switch (action) {
+    case ROLL: roll(index); break;
+    case PLUS: tableSetValue(table, index, item->sides && item->value == item->sides ? 1 : item->value + step); break;
+    case MINUS: tableSetValue(table, index, item->sides && item->value == 1 ? item->sides : item->value - step); break;
+    case VALUE:
+        if (typeNumber("Value", &number))
+            tableSetValue(table, index, number);
+        break;
+    case SIDES:
+        if (typeNumber("Number of sides", &number))
+            tableSetSides(table, index, number);
+        break;
+    case COLOR: openColors(); break;
+    case DELETE:
+        tableRemoveItem(table, index);
+        g_play.rolling = 0;
+        g_play.selected = (Selection){NOTHING, 0};
+        break;
     }
 }
 
-static void actOnSelected(const Input *input)
+// --- Settings ---
+
+static const char *onOff(bool on)
 {
-    int index = s.selected.index;
-    if (s.selected.place == ITEM) {
-        actOnItem(input);
+    return on ? "on" : "off";
+}
+
+static void listSettings(void)
+{
+    static const char *const overlaps[] = {"none", "some", "much"}, *const sizes[] = {"standard", "large", "extra large"};
+    int focus = s.list.focus;
+    Scroll scroll = s.list.scroll;
+    bool again = s.dialog == LIST && s.purpose == FOR_SETTINGS;
+    openList(FOR_SETTINGS, "Play Settings", 1);
+    List *list = &s.list;
+    listAdd(list, SET_START, "Always load the start decks: %s", onOff(settingsAlwaysLoads(g_play.game->id)));
+    listAdd(list, SET_STACK, "Stack cards put on each other: %s", onOff(g_settings.autoStack));
+    listAdd(list, SET_VIEW, "Double tap shows a stack's cards: %s", onOff(g_settings.viewStacks));
+    listAdd(list, SET_OVERLAP, "Overlap of cards in rows: %s", overlaps[g_settings.overlap]);
+    listAdd(list, SET_SIZE, "Dice and counters: %s", sizes[g_settings.pieceSize]);
+    listAdd(list, SET_ROLL, "Double tap rolls a die: %s", onOff(g_settings.rollDice));
+    listAdd(list, SET_SHAKE, "Shake to roll all dice: %s", onOff(g_settings.shakeDice));
+    listAdd(list, SET_SIDES, "Sides of new dice: %d", g_settings.dieSides);
+    listAdd(list, SET_ACTIONS, "Buttons for the selected card: %s", onOff(g_settings.showActions));
+    listAdd(list, SET_NAME, "Player name: %s", g_settings.playerName);
+    listAdd(list, SET_RULES, "Rules of the game");
+    if (again) {
+        list->focus = focus;
+        list->scroll = scroll;
+    }
+}
+
+static void changeSetting(int setting)
+{
+    char name[sizeof g_settings.playerName];
+    switch (setting) {
+    case SET_START: settingsSetAlwaysLoad(g_play.game->id, !settingsAlwaysLoads(g_play.game->id)); break;
+    case SET_STACK: g_settings.autoStack = !g_settings.autoStack; break;
+    case SET_VIEW: g_settings.viewStacks = !g_settings.viewStacks; break;
+    case SET_OVERLAP: g_settings.overlap = (g_settings.overlap + 1) % 3; break;
+    case SET_SIZE: g_settings.pieceSize = (g_settings.pieceSize + 1) % 3; break;
+    case SET_ROLL: g_settings.rollDice = !g_settings.rollDice; break;
+    case SET_SHAKE: g_settings.shakeDice = !g_settings.shakeDice; break;
+    case SET_SIDES: {
+        int sides = g_settings.dieSides;
+        if (typeNumber("Number of sides", &sides))
+            g_settings.dieSides = sides < 1 ? 1 : sides > TABLE_MAX_SIDES ? TABLE_MAX_SIDES : sides;
+        break;
+    }
+    case SET_ACTIONS: g_settings.showActions = !g_settings.showActions; break;
+    case SET_NAME:
+        strcpy(name, g_settings.playerName);
+        if (inputText("Player name", name, sizeof name, false) && *name)
+            strcpy(g_settings.playerName, name);
+        break;
+    case SET_RULES:
+        if (g_play.game->rulesUrl[0])
+            NOTICE("Rules: %.140s", g_play.game->rulesUrl);
+        else
+            NOTICE("This game does not say where its rules are");
         return;
     }
-    if (s.selected.place == HAND) {
-        if (input->down & KEY_A)
-            playFromHand(index, true);
-        else if (input->down & KEY_Y)
-            playFromHand(index, false);
-    } else if (s.selected.place == STACK) {
-        if (input->down & KEY_A)
-            drawFrom(index);
-        else if (input->down & KEY_Y)
-            (input->held & KEY_L ? tableFlipAll : tableFlipTop)(&s.table, index);
-        else if (input->down & KEY_X)
-            tableRotate(&s.table, index, s.game->rotation);
-        else if (input->down & KEY_R)
-            tableShuffle(&s.table, index);
+    applySettings();
+    listSettings();
+}
+
+// --- Actions ---
+
+int playActions(int ids[ACTIONS], const char *texts[ACTIONS])
+{
+    int count = 0;
+#define ADD(id, text) (ids[count] = (id), texts[count++] = (text))
+    TablePlace place;
+    if (g_settings.showActions && g_play.selected.place == ITEM) {
+        bool die = table->items[g_play.selected.index].sides > 0;
+        if (die)
+            ADD(ROLL, "Roll");
+        ADD(MINUS, "-");
+        ADD(PLUS, "+");
+        if (!die)
+            ADD(VALUE, "Value");
+        ADD(COLOR, "Color");
+        ADD(DELETE, "Delete");
+    } else if (g_settings.showActions && playSelectedCard(&place)) {
+        if (g_play.selected.place == HAND) {
+            ADD(PLAY, "Play");
+            ADD(PLAY_DOWN, "Face down");
+        } else if (g_play.selected.place == VIEWED) {
+            ADD(DRAW, "Take");
+            ADD(PLAY, "Play");
+        } else if (table->stacks[place.index].count > 1) {
+            ADD(DRAW, "Draw");
+            ADD(VIEW, "View");
+            ADD(FLIP, "Flip");
+            ADD(SHUFFLE, "Shuffle");
+        } else {
+            ADD(FLIP, "Flip");
+            ADD(ROTATE, "Rotate");
+            ADD(TAP, "Tap");
+        }
+        ADD(MOVE, "Move");
+        if (count < ACTIONS)
+            ADD(DELETE, "Delete");
+    } else {
+        ADD(POINTS_DOWN, "-");
+        ADD(POINTS, "");
+        ADD(POINTS_UP, "+");
+        ADD(SEARCH, "Search");
+        ADD(DECKS, "Decks");
     }
+#undef ADD
+    return count;
+}
+
+// Everything that can be done with what is selected
+static void openActions(void)
+{
+    TablePlace place;
+    List *list = &s.list;
+    if (g_play.selected.place == ITEM) {
+        bool die = table->items[g_play.selected.index].sides > 0;
+        openList(FOR_ACTION, die ? "Die" : "Counter", 1);
+        if (die)
+            listAdd(list, ROLL, "Roll");
+        listAdd(list, VALUE, "Set the value...");
+        if (die)
+            listAdd(list, SIDES, "Set the number of sides...");
+        listAdd(list, COLOR, "Color...");
+        listAdd(list, DELETE, "Delete");
+        return;
+    }
+    if (!playSelectedCard(&place)) {
+        NOTICE("Select a card first");
+        return;
+    }
+    int stack = playSelectedStack();
+    bool many = stack >= 0 && table->stacks[stack].count > 1;
+    openList(FOR_ACTION, many ? stackTitle(stack) : cardName(place), many ? 2 : 1);
+    if (g_play.selected.place == HAND) {
+        listAdd(list, PLAY, "Play");
+        listAdd(list, PLAY_DOWN, "Play face down");
+    } else {
+        listAdd(list, DRAW, many ? "Draw a card" : "Take into the hand");
+        if (many) {
+            listAdd(list, DEAL, "Deal cards...");
+            listAdd(list, VIEW, playViewed() == stack ? "Close the cards" : "View the cards");
+            listAdd(list, SHUFFLE, "Shuffle...");
+        }
+        listAdd(list, FLIP, many ? "Flip the top card" : "Flip");
+        if (many)
+            listAdd(list, FLIP_ALL, "Flip all");
+        if (stack >= 0) {
+            listAdd(list, ROTATE, "Rotate");
+            listAdd(list, TAP, "Tap");
+        }
+    }
+    listAdd(list, MOVE, many ? "Move a card to..." : "Move to...");
+    if (many) {
+        listAdd(list, MOVE_ALL, "Move all to...");
+        listAdd(list, SAVE_DECK, "Save as a deck...");
+    }
+    listAdd(list, DELETE, "Delete...");
+}
+
+static void openMenu(void)
+{
+    static const char *const names[] = {[KEEP_PLAYING] = "Keep playing", [DEAL] = "Deal cards...",
+        [SEARCH] = "Search cards...", [DECKS] = "Load a deck...", [ADD_DIE] = "Add a die", [ADD_COUNTER] = "Add a counter",
+        [ADD_HAND] = "Add a hand", [REMOVE_HAND] = "Remove this hand", [ROLL_ALL] = "Roll all dice",
+        [RESET_VIEW] = "Reset the view", [SETTINGS] = "Settings...", [HELP] = "Help", [RESTART] = "Restart...",
+        [LEAVE] = "Save and leave"};
+    static const int rows[] = {KEEP_PLAYING, LEAVE, DEAL, DECKS, SEARCH, ADD_HAND, ADD_DIE, ADD_COUNTER, ROLL_ALL,
+                               REMOVE_HAND, RESET_VIEW, SETTINGS, HELP, RESTART};
+    openList(FOR_ACTION, g_play.game->name, 2);
+    for (size_t i = 0; i < sizeof rows / sizeof *rows; i++)
+        listAdd(&s.list, rows[i], "%s", names[rows[i]]);
+}
+
+static void removeHand(void)
+{
+    if (table->handCount == 1)
+        NOTICE("There is always one hand");
+    else if (table->hands[table->currentHand].count > 0)
+        ask(ASK_REMOVE_HAND, "Remove this hand with its cards?");
+    else
+        tableRemoveHand(table, table->currentHand);
+}
+
+static void addHand(void)
+{
+    if (tableAddHand(table)) {
+        table->currentHand = table->handCount - 1;
+        g_play.handHidden = false;
+    } else {
+        NOTICE("There can only be %d hands", TABLE_MAX_HANDS);
+    }
+    if (g_play.selected.place == HAND)
+        g_play.selected = (Selection){NOTHING, 0};
+}
+
+static void addPoints(int change)
+{
+    int points = table->points + change;
+    table->points = points < -TABLE_MAX_POINTS ? -TABLE_MAX_POINTS : points > TABLE_MAX_POINTS ? TABLE_MAX_POINTS : points;
+}
+
+static void perform(int action)
+{
+    TablePlace place;
+    int number = table->points, stack;
+    if (g_play.selected.place == ITEM && ((action >= ROLL && action <= MINUS) || action == DELETE)) {
+        actOnItem(action, 1);
+        return;
+    }
+    switch (action) {
+    case POINTS_DOWN: addPoints(-1); return;
+    case POINTS_UP: addPoints(1); return;
+    case POINTS:
+        if (typeNumber("Points", &number))
+            addPoints(number - table->points);
+        return;
+    case SEARCH: {
+        const char *error = explorerOpenToPick(g_play.game);
+        if (error)
+            NOTICE("%s", error);
+        else
+            s.dialog = SEARCHING;
+        return;
+    }
+    case DECKS: openDecks(); return;
+    case DEAL:
+        stack = playSelectedStack();
+        if (stack >= 0 && table->stacks[stack].count > 1)
+            table->deck = table->stacks[stack].id;
+        openDeal(g_play.game->startHand > 0 ? g_play.game->startHand : 1);
+        return;
+    case ADD_DIE: addItem(g_settings.dieSides, 1); if (g_play.selected.place == ITEM) roll(g_play.selected.index); return;
+    case ADD_COUNTER: addItem(0, 1); return;
+    case ADD_HAND: addHand(); return;
+    case REMOVE_HAND: removeHand(); return;
+    case ROLL_ALL:
+        if (rollAll(-1) == 0)
+            NOTICE("There are no dice to roll");
+        return;
+    case RESET_VIEW: playSetZoom(1, 0); playMoveView(0, 0); return;
+    case SETTINGS: listSettings(); return;
+    case HELP: s.dialog = HELPING; return;
+    case RESTART: ask(ASK_RESTART, "Clear the table and start again?"); return;
+    case LEAVE:
+        // If saving fails, say so once before leaving anyway.
+        s.leaving = save() || s.saveFailed;
+        s.saveFailed = !s.leaving;
+        return;
+    }
+    if (!playSelectedCard(&place))
+        return;
+    switch (action) {
+    case DRAW: moveCard(place, currentHand()); break;
+    case PLAY: moveCard(place, (TablePlace){.kind = ON_TABLE}); break;
+    case PLAY_DOWN: {
+        // Where it goes is only known afterwards, but it is the card itself that is turned over.
+        int card = tableCardAt(table, place);
+        moveCard(place, (TablePlace){.kind = ON_TABLE});
+        table->cards[card].faceUp = false;
+        break;
+    }
+    case VIEW: viewStack(place.index); break;
+    case FLIP: flipCard(place); break;
+    case FLIP_ALL: tableFlipAll(table, place.index); break;
+    case SHUFFLE:
+        if (table->stacks[place.index].count > 1)
+            ask(ASK_SHUFFLE, "Shuffle this stack?");
+        break;
+    case ROTATE: tableRotate(table, place.index, g_play.game->rotation); break;
+    case TAP: tableTap(table, place.index, g_play.game->rotation); break;
+    case MOVE: openMove(false); break;
+    case MOVE_ALL: openMove(true); break;
+    case SAVE_DECK: saveStack(); break;
+    case DELETE: askToDelete(); break;
+    }
+}
+
+// What a double tap does to a card on the table
+static void defaultAction(int stack)
+{
+    static const int actions[] = {[ACTION_FLIP] = FLIP, [ACTION_MOVE] = MOVE, [ACTION_ROTATE] = ROTATE,
+                                  [ACTION_TAP] = TAP, [ACTION_DISCARD] = DELETE};
+    int zone = table->stacks[stack].zone;
+    perform(actions[zone >= 0 ? g_play.game->zones[zone].action : g_play.game->action]);
+}
+
+static void pressButtons(const Input *input)
+{
+    int stack = playSelectedStack();
+    bool many = stack >= 0 && table->stacks[stack].count > 1;
+    if (g_play.selected.place == ITEM) {
+        // Holding a button keeps counting.
+        int step = input->held & KEY_L ? 10 : 1;
+        if (table->items[g_play.selected.index].sides > 0 && (input->down & KEY_A))
+            actOnItem(ROLL, 1);
+        else if (table->items[g_play.selected.index].sides > 0 && (input->repeat & KEY_Y))
+            actOnItem(PLUS, 1);
+        else if (input->repeat & KEY_A)
+            actOnItem(PLUS, step);
+        else if (input->repeat & KEY_Y)
+            actOnItem(MINUS, step);
+        else if (input->down & KEY_X)
+            openActions();
+        return;
+    }
+    if (input->down & KEY_X)
+        openActions();
+    else if (input->down & KEY_A)
+        perform(g_play.selected.place == HAND ? PLAY : DRAW);
+    else if (input->down & KEY_Y)
+        perform(g_play.selected.place == HAND ? PLAY_DOWN : many && (input->held & KEY_L) ? FLIP_ALL : FLIP);
+    else if ((input->down & KEY_R) && stack >= 0)
+        perform(many ? SHUFFLE : g_play.game->action == ACTION_TAP ? TAP : ROTATE);
 }
 
 // --- Touch ---
 
-static void startDrag(bool wholeStack)
+static void startDrag(void)
 {
     int index = s.touched.index;
+    float x, y;
+    playToTable(g_play.touchX, g_play.touchY, &x, &y);
+    s.grabX = s.grabY = 0; // cards in the hand are larger, so just center them on the stylus
+    s.touch = DRAGGING;
+    g_play.dragging = true;
     if (s.touched.place == ITEM) {
-        s.grabX = screenX(s.table.items[index].x) - s.startX;
-        s.grabY = screenY(s.table.items[index].y) - s.startY;
-        s.dragging = true;
-        s.selected = s.touched;
-        return;
-    }
-    if (s.touched.place == HAND) {
-        // Hand cards are larger, so just center the card on the stylus.
-        index = tablePlay(&s.table, index, true, tableX(s.touchX), tableY(s.touchY));
-        s.grabX = s.grabY = 0;
+        playToScreen(table->items[index].x, table->items[index].y, &s.grabX, &s.grabY);
+        g_play.selected = s.touched;
+    } else if (s.touched.place == STACK) {
+        int stack = tableFind(table, s.touched.index);
+        bool one = table->stacks[stack].count == 1;
+        playToScreen(table->stacks[stack].x, table->stacks[stack].y, &s.grabX, &s.grabY);
+        stack = g_play.holding ? tableRaise(table, stack) : tableSplitTop(table, stack);
+        float rotation = setupRotation(g_play.game, table->cards[table->stacks[stack].top].card);
+        if (!one && !g_play.holding && rotation != 0)
+            table->stacks[stack].rotation = rotation;
+        playSelectStack(stack);
     } else {
-        s.grabX = screenX(s.table.stacks[index].x) - s.startX;
-        s.grabY = screenY(s.table.stacks[index].y) - s.startY;
-        index = (wholeStack ? tableRaise : tableSplitTop)(&s.table, index);
+        TablePlace from = {.kind = IN_HAND, .index = table->currentHand, .position = index};
+        if (s.touched.place == VIEWED)
+            from = (TablePlace){.kind = ON_STACK, .index = playViewed(), .position = index};
+        float rotation = setupRotation(g_play.game, table->cards[tableCardAt(table, from)].card);
+        TablePlace to = {.kind = ON_TABLE, .x = x, .y = y, .rotation = rotation};
+        int card = tableCardAt(table, from);
+        playSelectStack(tableMove(table, from, to).index);
+        table->cards[card].faceUp = true; // as it was shown
     }
-    s.dragging = true;
-    selectStack(index);
+    if (s.touched.place == ITEM || s.touched.place == STACK) {
+        s.grabX -= s.startX;
+        s.grabY -= s.startY;
+    }
 }
 
 static void endDrag(void)
 {
-    int stack = s.table.stackCount - 1;
-    s.dragging = false;
-    if (s.selected.place == ITEM)
+    int stack = table->stackCount - 1, viewed = playViewed();
+    Area area = playAreaAt(g_play.touchX, g_play.touchY);
+    g_play.dragging = false;
+    if (g_play.selected.place == ITEM) {
+        g_play.rolling = 0;
+        g_play.selected.index = tableMergeCounter(table, g_play.selected.index);
         return;
-    if (s.touchY >= HAND_Y) {
-        int index = handGap(s.touchX);
-        tableTakeAll(&s.table, stack, index);
-        selectHand(index);
-    } else {
-        selectStack(tableDrop(&s.table, stack));
     }
+    if (area == AREA_VIEWER && viewed != stack) {
+        TablePlace to = {.kind = ON_STACK, .index = viewed, .position = playViewerGap(g_play.touchX)};
+        if (table->stacks[stack].count == 1)
+            g_play.selected = (Selection){VIEWED, tableMove(table, (TablePlace){.index = stack}, to).position};
+        else
+            playSelectStack(tableStackOn(table, stack, viewed));
+    } else if (area == AREA_HAND || area == AREA_TABS) {
+        int tab = area == AREA_TABS ? playTabAt(g_play.touchX) : TAB_NONE, hand = table->currentHand;
+        if (tab == TAB_ADD && tableAddHand(table))
+            tab = table->handCount - 1;
+        if (tab < table->handCount)
+            hand = tab;
+        int index = area == AREA_HAND ? playHandGap(g_play.touchX) : table->hands[hand].count;
+        tableMoveAll(table, stack, hand, index);
+        g_play.selected = (Selection){NOTHING, 0};
+        if (hand == table->currentHand && !g_play.handHidden)
+            playSelectHand(index);
+    } else {
+        playSelectStack(tableDrop(table, stack));
+    }
+}
+
+static void tapTab(int tab)
+{
+    if (tab == TAB_ADD) {
+        addHand();
+    } else if (tab == TAB_DEAL) {
+        g_play.selected = (Selection){NOTHING, 0};
+        perform(DEAL);
+    } else if (tab == TAB_DRAW) {
+        int deck = tableDeck(table);
+        if (deck >= 0)
+            tableDeal(table, deck, table->currentHand, 1);
+        else
+            NOTICE("There are no cards to draw");
+    } else if (tab < table->handCount) {
+        g_play.handHidden = tab == table->currentHand && !g_play.handHidden;
+        table->currentHand = tab;
+        if (g_play.selected.place == HAND)
+            g_play.selected = (Selection){NOTHING, 0};
+        playMoveView(g_play.viewX, g_play.viewY);
+    }
+}
+
+static void tapBar(float x)
+{
+    int ids[ACTIONS];
+    const char *texts[ACTIONS];
+    float width, left = playActionX(0, playActions(ids, texts), &width);
+    if (x < left)
+        openMenu();
+    else
+        perform(ids[(int)((x - left) / width)]);
 }
 
 static void tap(void)
 {
-    bool again = s.sinceTap < DOUBLE_TAP_FRAMES && s.touched.place == s.selected.place &&
-                 s.touched.index == s.selected.index;
-    s.selected = s.touched;
-    s.sinceTap = again ? DOUBLE_TAP_FRAMES : 0;
-    if (again && s.selected.place == ITEM && s.table.items[s.selected.index].sides > 0)
-        roll(s.selected.index);
-    if (!again || s.selected.place != STACK)
+    if (s.area == AREA_BAR) {
+        tapBar(s.startX);
         return;
-    if (s.game->rotateByDefault)
-        tableRotate(&s.table, s.selected.index, s.game->rotation);
-    else
-        tableFlipTop(&s.table, s.selected.index);
+    }
+    if (s.area == AREA_TABS) {
+        tapTab(playTabAt(s.startX));
+        return;
+    }
+    bool again = s.sinceTap < DOUBLE_TAP_FRAMES && s.touched.place != NOTHING &&
+                 s.touched.place == g_play.selected.place && s.touched.index == g_play.selected.index;
+    g_play.selected = s.touched;
+    s.sinceTap = again ? DOUBLE_TAP_FRAMES : 0;
+    if (s.touched.place == NOTHING && s.area == AREA_TABLE) {
+        float x, y;
+        int count = 0;
+        playToTable(s.startX, s.startY, &x, &y);
+        s.zone = tableZoneAt(table, x, y, 1 << ZONE_DICE);
+        if (s.zone >= 0)
+            tableSum(table, s.zone, &count);
+        if (count > 0) {
+            char text[32];
+            snprintf(text, sizeof text, "Roll %d dice?", count);
+            ask(ASK_ROLL, count == 1 ? "Roll the die?" : text);
+        }
+        return;
+    }
+    if (!again)
+        return;
+    if (s.touched.place == ITEM) {
+        if (table->items[s.touched.index].sides > 0 && g_settings.rollDice)
+            roll(s.touched.index);
+    } else if (s.touched.place == STACK) {
+        int stack = playSelectedStack();
+        if (table->stacks[stack].count > 1 && g_settings.viewStacks)
+            viewStack(stack);
+        else
+            defaultAction(stack);
+    } else {
+        perform(MOVE);
+    }
+}
+
+static Selection selectionAt(Area area, int x, int y)
+{
+    int index = -1;
+    if (area == AREA_HAND && (index = playHandAt(x)) >= 0)
+        return (Selection){HAND, index};
+    if (area == AREA_VIEWER && (index = playViewerAt(x)) >= 0)
+        return (Selection){VIEWED, index};
+    if (area == AREA_TABLE) {
+        float tableX, tableY;
+        playToTable(x, y, &tableX, &tableY);
+        if ((index = playItemAt(x, y)) >= 0)
+            return (Selection){ITEM, index};
+        if ((index = tableStackAt(table, tableX, tableY)) >= 0)
+            return (Selection){STACK, table->stacks[index].id};
+    }
+    return (Selection){NOTHING, 0};
+}
+
+static void moveTouch(const Input *input)
+{
+    int dx = input->touch.px - g_play.touchX, dy = input->touch.py - g_play.touchY;
+    g_play.touchX += dx;
+    g_play.touchY += dy;
+    bool moved = abs(g_play.touchX - s.startX) > DRAG_DISTANCE || abs(g_play.touchY - s.startY) > DRAG_DISTANCE;
+    if (s.touch == TOUCHING && !moved && s.touched.place == STACK && ++s.heldFrames == HOLD_FRAMES) {
+        g_play.holding = true;
+        g_play.selected = s.touched;
+    }
+    if (s.touch == TOUCHING && moved && s.area != AREA_BAR && s.area != AREA_TABS) {
+        bool sideways = abs(g_play.touchX - s.startX) > abs(g_play.touchY - s.startY);
+        g_play.holding |= (input->held & KEY_L) != 0;
+        if (s.area == AREA_VIEWER && (sideways || s.touched.place == NOTHING))
+            s.touch = SCROLLING;
+        else if (s.touched.place != NOTHING)
+            startDrag();
+        else if (s.area == AREA_TABLE)
+            s.touch = PANNING;
+    }
+    if (s.touch == SCROLLING) {
+        g_play.viewerScroll = fmaxf(0, fminf(playViewerWidth(), g_play.viewerScroll - dx));
+    } else if (s.touch == PANNING) {
+        float fromX, fromY, toX, toY;
+        playToTable(g_play.touchX - dx, g_play.touchY - dy, &fromX, &fromY);
+        playToTable(g_play.touchX, g_play.touchY, &toX, &toY);
+        playMoveView(g_play.viewX + fromX - toX, g_play.viewY + fromY - toY);
+    }
 }
 
 static void updateTouch(const Input *input)
@@ -552,400 +1075,369 @@ static void updateTouch(const Input *input)
     if (s.sinceTap < DOUBLE_TAP_FRAMES)
         s.sinceTap++;
     if (input->down & KEY_TOUCH) {
-        s.touching = true;
-        s.startX = s.touchX = input->touch.px;
-        s.startY = s.touchY = input->touch.py;
-        Place place = HAND;
-        int index = handAt(s.startX);
-        if (s.startY < HAND_Y) {
-            place = ITEM;
-            index = itemAt(s.startX, s.startY);
-            if (index < 0) {
-                place = STACK;
-                index = tableStackAt(&s.table, tableX(s.startX), tableY(s.startY));
-            }
-        }
-        s.touched = index < 0 ? (Selection){NOTHING, 0} : (Selection){place, index};
-    } else if (s.touching && (input->held & KEY_TOUCH)) {
-        s.touchX = input->touch.px;
-        s.touchY = input->touch.py;
-        if (!s.dragging && s.touched.place != NOTHING &&
-            (abs(s.touchX - s.startX) > DRAG_DISTANCE || abs(s.touchY - s.startY) > DRAG_DISTANCE))
-            startDrag(input->held & KEY_L);
-    } else if (s.touching) {
-        s.touching = false;
-        if (s.dragging)
+        s.touch = TOUCHING;
+        s.heldFrames = 0;
+        g_play.holding = false;
+        s.startX = g_play.touchX = input->touch.px;
+        s.startY = g_play.touchY = input->touch.py;
+        s.area = playAreaAt(s.startX, s.startY);
+        s.touched = selectionAt(s.area, s.startX, s.startY);
+    } else if (s.touch != NO_TOUCH && (input->held & KEY_TOUCH)) {
+        moveTouch(input);
+    } else if (s.touch != NO_TOUCH) {
+        bool tapped = s.touch == TOUCHING && !g_play.holding;
+        if (s.touch == DRAGGING)
             endDrag();
-        else if (abs(s.touchX - s.startX) <= DRAG_DISTANCE && abs(s.touchY - s.startY) <= DRAG_DISTANCE)
+        s.touch = NO_TOUCH;
+        g_play.holding = false;
+        if (tapped)
             tap();
     }
 
-    if (s.dragging && s.selected.place == ITEM) {
-        tableMoveItem(&s.table, s.selected.index, tableX(s.touchX + s.grabX),
-                      tableY(fminf(s.touchY + s.grabY, HAND_Y - ITEM_SIZE / 2)));
-    } else if (s.dragging) {
+    if (g_play.dragging) {
         // Every frame, as the Circle Pad may move the table underneath.
-        TableStack *stack = &s.table.stacks[s.table.stackCount - 1];
-        stack->x = tableX(s.touchX + s.grabX);
-        stack->y = tableY(s.touchY + s.grabY);
+        float x, y, toX = g_play.touchX + s.grabX, toY = g_play.touchY + s.grabY;
+        if (g_play.selected.place == ITEM) {
+            float half = playItemSize() / 2;
+            playToTable(toX, fmaxf(BAR_H + half, fminf(toY, playTableBottom() - half)), &x, &y);
+            tableMoveItem(table, g_play.selected.index, x, y);
+        } else {
+            playToTable(toX, toY, &x, &y);
+            table->stacks[table->stackCount - 1].x = x;
+            table->stacks[table->stackCount - 1].y = y;
+        }
     }
 }
 
-// --- Menus ---
+// --- Input ---
 
-static int menuRows(void)
+static void answer(bool yes)
 {
-    return s.menu == DECK_MENU ? s.deckCount : MAIN_ROWS;
+    s.dialog = NO_DIALOG;
+    if (s.asking == ASK_PLAY) {
+        for (int i = 0; i < s.setupCount && yes; i++)
+            setupPlay(&s.setups[i], table);
+        int deck = tableDeck(table);
+        if (playSelectedStack() < 0 && deck >= 0)
+            playSelectStack(deck);
+        offerHand();
+        return;
+    }
+    if (!yes)
+        return;
+    switch (s.asking) {
+    case ASK_SHUFFLE:
+        if (playSelectedStack() >= 0)
+            tableShuffle(table, playSelectedStack());
+        NOTICE("Shuffled");
+        break;
+    case ASK_DELETE: deleteSelected(); break;
+    case ASK_REMOVE_HAND:
+        tableRemoveHand(table, table->currentHand);
+        if (g_play.selected.place == HAND)
+            g_play.selected = (Selection){NOTHING, 0};
+        break;
+    case ASK_ROLL: rollAll(s.zone); break;
+    case ASK_RESTART:
+        saveDelete(s.savePath);
+        s.savedLength = 0;
+        startAgain();
+        break;
+    case ASK_PLAY: break;
+    }
 }
 
-static const char *menuText(int row)
+static void choose(int id)
 {
-    return s.menu == DECK_MENU ? decksTitle(s.game, &s.decks[row]) : s_mainRows[row];
-}
-
-// Centered if it is short.
-static float menuTop(void)
-{
-    return fmaxf(0, floorf((SCREEN_H - menuRows() * MENU_ROW_H) / 2.0f));
-}
-
-static void openMenu(Menu menu)
-{
-    s.menu = menu;
-    s.menuRow = 0;
-    s.menuScroll = (Scroll){0};
-}
-
-// Returns false when the player leaves.
-static bool chooseRow(int row)
-{
-    const char *error = NULL;
-    if (s.menu == DECK_MENU) {
-        error = deal(decksId(&s.decks[row]));
-    } else {
-        switch (row) {
-        case ADD_DIE: addItem(6, 6); break;
-        case ADD_COUNTER: addItem(0, 0); break;
-        case DEAL_AGAIN: error = deal(s.deck); break;
-        case OTHER_DECK:
-            findDecks();
-            openMenu(DECK_MENU);
-            return true;
-        case LEAVE:
-            // If saving fails, say so once before leaving anyway.
-            if (playSave() || s.saveFailed)
-                return false;
-            s.saveFailed = true;
+    Purpose purpose = s.purpose;
+    if (purpose != FOR_SETTINGS)
+        s.dialog = NO_DIALOG;
+    switch (purpose) {
+    case FOR_ACTION: perform(id); break;
+    case FOR_START:
+        if (id == 1) {
+            openDecks();
             break;
         }
+        if (id == 2) {
+            settingsSetAlwaysLoad(g_play.game->id, true);
+            settingsSave();
+        }
+        loadStartDecks();
+        break;
+    case FOR_MOVE: moveTo(s.targets[id]); break;
+    case FOR_COLOR: table->items[g_play.selected.index].color = id; break;
+    case FOR_SETTINGS: changeSetting(id); break;
     }
-    if (error)
-        snprintf(s.notice, sizeof s.notice, "%s", error);
-    s.menu = NO_MENU;
-    return true;
 }
 
-static bool updateMenu(const Input *input)
+// The dialog to deal cards. Its buttons are drawn by drawDealing().
+static void updateDealing(const Input *input)
 {
-    int before = s.menuRow, rows = menuRows();
-    if ((input->repeat & KEY_DOWN) && s.menuRow + 1 < rows)
-        s.menuRow++;
-    if ((input->repeat & KEY_UP) && s.menuRow > 0)
-        s.menuRow--;
-    if (s.menuRow != before)
-        scrollShow(&s.menuScroll, s.menuRow * MENU_ROW_H, MENU_ROW_H, SCREEN_H);
-
-    bool choose = input->down & KEY_A;
-    if (scrollTouch(&s.menuScroll, input, rows * MENU_ROW_H - SCREEN_H)) {
-        float y = s.menuScroll.startY - menuTop() + s.menuScroll.position;
-        if (y >= 0 && y < rows * MENU_ROW_H && s.menuScroll.startX >= MENU_X &&
-            s.menuScroll.startX < BOTTOM_W - MENU_X) {
-            s.menuRow = y / MENU_ROW_H;
-            choose = true;
-        }
+    static bool touching;
+    static int x, y;
+    int deck = tableDeck(table), change = 0, count = table->stacks[deck].count;
+    bool deal = input->down & KEY_A, close = input->down & (KEY_B | KEY_START);
+    if (input->repeat & (KEY_RIGHT | KEY_UP))
+        change = 1;
+    else if (input->repeat & (KEY_LEFT | KEY_DOWN))
+        change = -1;
+    if (input->down & KEY_TOUCH) {
+        touching = true;
+        x = input->touch.px;
+        y = input->touch.py;
+    } else if (touching && !(input->held & KEY_TOUCH)) {
+        touching = false;
+        if (y >= 98 && y < 130 && x >= 40 && x < 280)
+            change = x < 120 ? -1 : x >= 200 ? 1 : 0;
+        else if (y >= 142 && y < 174 && x >= 40 && x < 280)
+            *(x < 160 ? &close : &deal) = true;
     }
-    if (input->down & KEY_START)
-        s.menu = NO_MENU;
-    else if (input->down & KEY_B)
-        s.menu == DECK_MENU ? openMenu(MAIN_MENU) : (void)(s.menu = NO_MENU);
-    else if (choose && rows > 0)
-        return chooseRow(s.menuRow);
-    return true;
+    s.dealCount += change;
+    s.dealCount = s.dealCount < 1 ? 1 : s.dealCount > count ? count : s.dealCount;
+    if (deal)
+        tableDeal(table, deck, table->currentHand, s.dealCount);
+    if (deal || close)
+        s.dialog = NO_DIALOG;
+}
+
+static void updateDialog(const Input *input)
+{
+    static DeckMissing missing;
+    u32 builtIn;
+    int chosen;
+    switch (s.dialog) {
+    case LIST:
+        chosen = listUpdate(&s.list, input);
+        if (chosen >= 0) {
+            choose(chosen);
+        } else if (chosen == LIST_CLOSED) {
+            s.dialog = NO_DIALOG;
+            settingsSave();
+        }
+        break;
+    case QUESTION: {
+        Answer given = questionUpdate(input);
+        if (given != ANSWER_NONE)
+            answer(given == ANSWER_YES);
+        break;
+    }
+    case DEALING: updateDealing(input); break;
+    case LOADING: {
+        LoadResult result = deckLoadUpdate(input, &s.deck, &missing, &builtIn);
+        if (result == LOAD_OPEN)
+            break;
+        s.dialog = NO_DIALOG;
+        s.setupCount = 0;
+        if (result == LOAD_DONE && addDeck(&missing))
+            afterLoading();
+        break;
+    }
+    case SAVING: {
+        TextResult result = deckTextUpdate(input);
+        if (result == TEXT_OPEN)
+            break;
+        s.dialog = NO_DIALOG;
+        if (result == TEXT_SAVED)
+            NOTICE("Saved as %s", deckTextName());
+        break;
+    }
+    case SEARCHING: {
+        ExplorerResult result = explorerUpdate(input);
+        if (result == EXPLORER_OPEN)
+            break;
+        s.dialog = NO_DIALOG;
+        if (result == EXPLORER_PICKED)
+            takeResults();
+        explorerClose();
+        break;
+    }
+    case HELPING:
+        if (input->down & (KEY_A | KEY_B | KEY_START | KEY_TOUCH))
+            s.dialog = NO_DIALOG;
+        break;
+    case NO_DIALOG: break;
+    }
+}
+
+// The Circle Pad moves the view. With L, it zooms and turns it.
+static void updateView(const Input *input)
+{
+    float dx = abs(input->circle.dx) > 20 ? input->circle.dx / 25.0f : 0;
+    float dy = abs(input->circle.dy) > 20 ? input->circle.dy / 25.0f : 0;
+    if (!(input->held & KEY_L)) {
+        if (s.turning) // straight, if it nearly is
+            for (int angle = -180; angle <= 180; angle += 90)
+                if (fabsf(g_play.angle - angle) <= TURN_SNAP)
+                    playSetZoom(g_play.zoom, angle);
+        s.turning = false;
+        if (dx == 0 && dy == 0)
+            return;
+        float x, y, middleX, middleY;
+        playToTable(dx, -dy, &x, &y);
+        playToTable(0, 0, &middleX, &middleY);
+        playMoveView(g_play.viewX + x - middleX, g_play.viewY + y - middleY);
+        return;
+    }
+    if (fabsf(dy) > fabsf(dx)) {
+        playSetZoom(g_play.zoom * (1 + dy / 250), g_play.angle);
+    } else if (dx != 0) {
+        playSetZoom(g_play.zoom, g_play.angle + dx / 3);
+        s.turning = true;
+    }
+}
+
+static void switchHand(int direction)
+{
+    if (table->handCount > 1)
+        table->currentHand = (table->currentHand + direction + table->handCount) % table->handCount;
+    g_play.handHidden = false;
+    playSelectHand(0);
 }
 
 bool playUpdate(const Input *input)
 {
     if (input->down)
-        s.notice[0] = '\0';
-    if (s.rollFrames > 0)
-        s.rollFrames--;
+        g_play.notice[0] = '\0';
+    if (g_play.rollFrames > 0)
+        g_play.rollFrames--;
     // Writing takes longer than a frame, so wait for a moment in which nothing moves.
     s.idleFrames = input->held || input->down || abs(input->circle.dx) > 20 || abs(input->circle.dy) > 20
                        ? 0
                        : s.idleFrames + 1;
     if (s.idleFrames == SAVE_FRAMES)
-        playSave();
+        save();
 
-    if (s.menu)
-        return updateMenu(input);
-
-    float dx = abs(input->circle.dx) > 20 ? input->circle.dx / 25.0f : 0;
-    float dy = abs(input->circle.dy) > 20 ? input->circle.dy / 25.0f : 0;
-    if (dx != 0 || dy != 0)
-        moveView(s.viewX + dx / s.scale, s.viewY - dy / s.scale);
-
-    updateTouch(input);
-    if (s.touching)
-        return true; // buttons wait, so that the touched card stays the one that moves
-
-    if (input->down & (KEY_B | KEY_START)) {
-        openMenu(MAIN_MENU);
-    } else if (input->repeat & (KEY_DLEFT | KEY_DRIGHT)) {
-        moveSelection(input->repeat & KEY_DLEFT ? -1 : 1, 0);
-    } else if (input->repeat & (KEY_DUP | KEY_DDOWN)) {
-        moveSelection(0, input->repeat & KEY_DUP ? -1 : 1);
-    } else {
-        actOnSelected(input);
+    if (s.dialog) {
+        updateDialog(input);
+        return !s.leaving;
     }
-    return true;
+    updateView(input);
+    updateTouch(input);
+    if (inputShaken())
+        rollAll(-1);
+    if (playViewed() < 0)
+        g_play.viewing = 0;
+    if (s.touch != NO_TOUCH || s.dialog)
+        return !s.leaving; // buttons wait, so that the touched card stays the one that moves
+
+    if (input->down & KEY_START) {
+        openMenu();
+    } else if (input->down & KEY_B) {
+        if (g_play.viewing) {
+            g_play.viewing = 0;
+            if (g_play.selected.place == VIEWED)
+                g_play.selected = (Selection){NOTHING, 0};
+        } else {
+            openMenu();
+        }
+    } else if ((input->held & KEY_L) && (input->down & (KEY_DLEFT | KEY_DRIGHT))) {
+        switchHand(input->down & KEY_DLEFT ? -1 : 1);
+    } else if (input->repeat & (KEY_DLEFT | KEY_DRIGHT)) {
+        playSelectNext(input->repeat & KEY_DLEFT ? -1 : 1, 0);
+    } else if (input->repeat & (KEY_DUP | KEY_DDOWN)) {
+        playSelectNext(0, input->repeat & KEY_DUP ? -1 : 1);
+    } else {
+        pressButtons(input);
+    }
+    return !s.leaving;
 }
 
 // --- Drawing ---
 
-static u32 backOf(const TableCard *card)
+static void drawDealing(void)
 {
-    const Pack *pack = &s.game->pack;
-    u32 back = pack->cards[card->card].back;
-    return back == PACK_NONE ? s.game->cardBack : pack->backs[back].image;
-}
-
-static u32 frontOf(const TableCard *card)
-{
-    return s.game->pack.cards[card->card].image;
-}
-
-static void drawRotatedRect(float x, float y, float width, float height, float degrees, u32 color)
-{
-    C3D_Mtx view;
-    C2D_ViewSave(&view);
-    C2D_ViewTranslate(x, y);
-    C2D_ViewRotateDegrees(degrees);
-    C2D_DrawRectSolid(-width / 2, -height / 2, 0.5f, width, height, color);
-    C2D_ViewRestore(&view);
-}
-
-// Its bottom right corner is at the given point.
-static void drawBadge(int number, float right, float bottom)
-{
-    char text[8];
-    snprintf(text, sizeof text, "%d", number);
-    float width = 5 + 7 * strlen(text);
-    C2D_DrawRectSolid(right - width, bottom - 14, 0.5f, width, 14, C2D_Color32(0, 0, 0, 0xC0));
-    drawText(text, right - width + 3, bottom - 14, 0.45f, CLR_TEXT, 0);
-}
-
-static void drawStack(int index, bool selected)
-{
-    const TableStack *stack = &s.table.stacks[index];
-    const TableCard *top = &s.table.cards[stack->top];
-    float width = roundf(s.table.layout.cardWidth * s.scale), height = roundf(s.table.layout.cardHeight * s.scale);
-    // Whole pixels, so that cards look sharp and do not shimmer.
-    float x = floorf(screenX(stack->x) - width / 2) + width / 2;
-    float y = floorf(screenY(stack->y) - height / 2) + height / 2;
-    float reach = width + height;
-    if (x < -reach || x > BOTTOM_W + reach || y < -reach || y > SCREEN_H + reach)
-        return;
-
-    // The edges of up to two cards underneath.
-    for (int i = stack->count > 3 ? 2 : stack->count > 1 ? 1 : 0; i > 0; i--)
-        drawRotatedRect(x + i * 2, y + i * 2, width, height, stack->rotation,
-                        i == 1 ? COLOR(0xD0, 0xD0, 0xD0) : COLOR(0x90, 0x90, 0x90));
-    drawRotatedRect(x, y, width + (selected ? 6 : 2), height + (selected ? 6 : 2), stack->rotation,
-                    selected ? CLR_SELECTED : COLOR(0x20, 0x20, 0x20));
-    u32 image = top->faceUp ? frontOf(top) : backOf(top);
-    if (!drawImageRotated(image, IMAGE_THUMB, x, y, width, height, stack->rotation))
-        drawRotatedRect(x, y, width, height, stack->rotation, CLR_BLANK);
-    if (stack->count > 1)
-        drawBadge(stack->count, x + s.table.layout.cardWidth * s.scale / 2, y + s.table.layout.cardHeight * s.scale / 2);
-
-    // Have the other side ready for when the card is flipped or drawn, but leave room for others.
-    C2D_Image ignored;
-    if (!top->faceUp && (selected || index < PRELOAD_IMAGES))
-        imageGet(frontOf(top), IMAGE_THUMB, &ignored);
-}
-
-static void drawItem(int index)
-{
-    const TableItem *item = &s.table.items[index];
-    bool selected = s.selected.place == ITEM && s.selected.index == index;
-    float x = floorf(screenX(item->x)), y = floorf(screenY(item->y)), half = ITEM_SIZE / 2;
-    int value = item->value;
-    if (s.rollFrames > 0 && s.rollItem == index)
-        value = 1 + (s.rollFrames / 4 * 7 + item->value) % item->sides;
-    u32 border = selected ? CLR_SELECTED : COLOR(0x20, 0x20, 0x20);
-    u32 color = item->sides ? COLOR(0xFA, 0xFA, 0xFA) : COLOR(0x15, 0x65, 0xC0);
-    if (item->sides) {
-        C2D_DrawRectSolid(x - half, y - half, 0.5f, ITEM_SIZE, ITEM_SIZE, border);
-        C2D_DrawRectSolid(x - half + 2, y - half + 2, 0.5f, ITEM_SIZE - 4, ITEM_SIZE - 4, color);
-    } else {
-        C2D_DrawCircleSolid(x, y, 0.5f, half + 1, border);
-        C2D_DrawCircleSolid(x, y, 0.5f, half - 1, color);
-    }
-
-    if (item->sides == 6) {
-        // Bits of a 3x3 grid of pips, from the top left.
-        static const u16 pips[] = {0x010, 0x101, 0x111, 0x145, 0x155, 0x16D};
-        for (int i = 0; i < 9; i++)
-            if (pips[value - 1] >> i & 1)
-                C2D_DrawCircleSolid(x + (i % 3 - 1) * 7, y + (i / 3 - 1) * 7, 0.5f, 2.8f, COLOR(0, 0, 0));
-        return;
-    }
-    char text[8];
-    snprintf(text, sizeof text, "%d", value);
-    float size = strlen(text) > 3 ? 0.4f : 0.55f;
-    drawTextCentered(text, x, item->sides ? y - 4 : y, size, item->sides ? COLOR(0, 0, 0) : CLR_TEXT);
-    if (item->sides) {
-        snprintf(text, sizeof text, "d%d", item->sides);
-        drawTextCentered(text, x, y + 8, 0.35f, COLOR(0x60, 0x60, 0x60));
-    }
-}
-
-static void drawHand(void)
-{
-    C2D_DrawRectSolid(0, HAND_Y, 0.5f, BOTTOM_W, HAND_H, CLR_BAR);
-    float y = HAND_Y + floorf((HAND_H - s.handH) / 2);
-    if (s.table.handCount == 0 && !(s.dragging && s.selected.place == STACK))
-        drawText("Drag cards here to hold them", 70, HAND_Y + 24, 0.5f, CLR_DIM, 0);
-    // More images than can be loaded would keep replacing each other, so show those near the
-    // selected card.
-    int middle = s.selected.place == HAND ? s.selected.index : s.table.handCount / 2;
-    int first = clamp(middle - HAND_IMAGES / 2, 0, fmaxf(0, s.table.handCount - HAND_IMAGES));
-    for (int i = 0; i < s.table.handCount; i++) {
-        float x = floorf(handX(i));
-        bool selected = s.selected.place == HAND && s.selected.index == i;
-        float lift = selected ? 3 : 0, border = selected ? 2 : 1;
-        C2D_DrawRectSolid(x - border, y - lift - border, 0.5f, s.handW + 2 * border, s.handH + 2 * border,
-                          selected ? CLR_SELECTED : COLOR(0x20, 0x20, 0x20));
-        if (i < first || i >= first + HAND_IMAGES ||
-            !drawImage(frontOf(&s.table.cards[s.table.hand[i]]), IMAGE_THUMB, x, y - lift, s.handW, s.handH))
-            C2D_DrawRectSolid(x, y - lift, 0.5f, s.handW, s.handH, CLR_BLANK);
-    }
-    if (s.dragging && s.selected.place == STACK && s.touchY >= HAND_Y) {
-        // Where the card will go.
-        int gap = handGap(s.touchX);
-        float x = s.table.handCount == 0 ? BOTTOM_W / 2
-                  : gap < s.table.handCount ? handX(gap) - 2
-                                            : handX(gap - 1) + s.handW + 2;
-        C2D_DrawRectSolid(x - 1, HAND_Y + 2, 0.5f, 3, HAND_H - 4, CLR_SELECTED);
-    }
-}
-
-static void drawMenu(void)
-{
+    char text[96];
+    int deck = tableDeck(table);
     C2D_DrawRectSolid(0, 0, 0.5f, BOTTOM_W, SCREEN_H, C2D_Color32(0, 0, 0, 0xA0));
-    for (int i = 0; i < menuRows(); i++) {
-        float y = floorf(menuTop() + i * MENU_ROW_H - s.menuScroll.position);
-        if (y < -MENU_ROW_H || y > SCREEN_H)
-            continue;
-        bool selected = i == s.menuRow;
-        C2D_DrawRectSolid(MENU_X, y + 2, 0.5f, BOTTOM_W - 2 * MENU_X, MENU_ROW_H - 4,
-                          selected ? CLR_SELECTED : CLR_BLANK);
-        // Long deck names are cut off at the end.
-        char text[50];
-        snprintf(text, sizeof text, "%s", menuText(i));
-        float size = strlen(text) > 26 ? 0.42f : 0.55f;
-        drawText(text, MENU_X + 12, y + (size < 0.5f ? 12 : 10), size, selected ? COLOR(0, 0, 0) : CLR_TEXT, 0);
-    }
+    C2D_DrawRectSolid(30, 52, 0.5f, 260, 132, CLR_GOLD_DARK);
+    C2D_DrawRectSolid(31, 53, 0.5f, 258, 130, CLR_PANEL);
+    drawTextCentered("How many cards?", BOTTOM_W / 2, 68, 0.55f, CLR_TEXT);
+    snprintf(text, sizeof text, "from %s", stackTitle(deck));
+    drawTextCentered(text, BOTTOM_W / 2, 86, fminf(0.45f, 246 / textWidth(text, 1)), CLR_GOLD_DARK);
+    drawButton("-", 40, 98, 78, 32, false);
+    drawButton("+", 202, 98, 78, 32, false);
+    snprintf(text, sizeof text, "%d", s.dealCount);
+    drawTextCentered(text, BOTTOM_W / 2, 114, 0.8f, CLR_TEXT);
+    drawButton("B: Cancel", 40, 142, 116, 32, false);
+    drawButton("A: Deal", 164, 142, 116, 32, false);
 }
 
-void playDrawBottom(void)
+// A question with more text than fits a line
+static void drawAsking(void)
 {
-    const TableLayout *layout = &s.table.layout;
-    float margin = fmaxf(layout->cardWidth, layout->cardHeight) / 2 + 0.1f;
-    float left = screenX(-layout->matWidth / 2 - margin), right = screenX(layout->matWidth / 2 + margin);
-    float top = screenY(-layout->matHeight / 2 - margin), bottom = screenY(layout->matHeight / 2 + margin);
-    C2D_DrawRectSolid(0, 0, 0.5f, BOTTOM_W, SCREEN_H, CLR_BAR);
-    C2D_DrawRectSolid(left, top, 0.5f, right - left, bottom - top, CLR_TABLE);
-
-    int moving = s.dragging && s.selected.place == STACK ? s.table.stackCount - 1 : -1;
-    int target = moving >= 0 && s.touchY < HAND_Y ? tableDropTarget(&s.table, moving) : -1;
-    for (int i = 0; i < s.table.stackCount; i++)
-        if (i != moving)
-            drawStack(i, target == i || (moving < 0 && s.selected.place == STACK && s.selected.index == i));
-    for (int i = 0; i < s.table.itemCount; i++)
-        drawItem(i);
-    drawHand();
-    if (moving >= 0)
-        drawStack(moving, false);
-    if (s.menu)
-        drawMenu();
-}
-
-static void drawItemTop(const TableItem *item)
-{
-    char text[32];
-    bool rolling = s.rollFrames > 0 && s.rollItem == s.selected.index;
-    if (item->sides)
-        snprintf(text, sizeof text, "Die with %d sides", item->sides);
-    else
-        snprintf(text, sizeof text, "Counter");
-    drawText(text, 20, 16, 0.7f, CLR_TEXT, 0);
-    snprintf(text, sizeof text, "%d", item->value);
-    drawTextCentered(rolling ? "..." : text, TOP_W / 2, 110, 2.6f, CLR_TEXT);
-    drawText(item->sides ? "A or double tap: roll   Y: change sides\nX: remove   B: menu"
-                         : "A: add 1   Y: subtract 1   Hold L: by 10\nX: remove   B: menu",
-             20, 196, 0.5f, CLR_DIM, 0);
-}
-
-static void drawSelectionTop(void)
-{
-    if (s.selected.place == ITEM) {
-        drawItemTop(&s.table.items[s.selected.index]);
+    if (textWidth(s.question, 0.45f) <= 246) {
+        drawQuestion(s.question, NULL);
         return;
     }
-    const TableCard *card = selectedCard();
-    if (!card) {
-        drawText(s.game->name, 20, 20, 0.7f, CLR_TEXT, TOP_W - 40);
-        drawText("Tap a card to see it here.\nDrag cards to move them.", 20, 70, 0.6f, CLR_TEXT, 0);
-        drawText("Circle Pad: move the table   B: menu, dice, decks", 20, 212, 0.5f, CLR_DIM, 0);
+    drawQuestion("", NULL);
+    drawText(s.question, 40, 80, 0.42f, CLR_TEXT, 240);
+}
+
+static void drawHelp(void)
+{
+    static const char *const lines[][2] = {
+        {"Drag", "move a card, also to the hand or its tabs"},
+        {"Hold and drag", "move the whole stack (or L + drag)"},
+        {"Double tap", "flip or turn a card, show a stack, roll a die"},
+        {"Circle Pad", "move the table   with L: zoom and turn it"},
+        {"D-Pad", "select   L + left or right: switch hands"},
+        {"A", "draw, take or play the selected card, or roll"},
+        {"Y", "flip it, or play it face down   L + Y: flip all"},
+        {"X", "everything else that can be done with it"},
+        {"R", "shuffle a stack, or turn a card"},
+        {"START or B", "the menu"},
+    };
+    drawBackground(TOP_W, 0, SCREEN_H);
+    drawText("How to play", 16, 8, 0.65f, CLR_GOLD, 0);
+    for (int i = 0; i < 10; i++) {
+        drawText(lines[i][0], 16, 34 + i * 18, 0.45f, CLR_GOLD, 0);
+        drawText(lines[i][1], 112, 34 + i * 18, 0.45f, CLR_TEXT, 0);
+    }
+    if (g_play.game->rulesUrl[0]) {
+        char text[300];
+        snprintf(text, sizeof text, "Rules: %s", g_play.game->rulesUrl);
+        drawTextFit(text, 16, 226, 0.42f, CLR_GOLD_DARK, TOP_W - 32);
+    }
+}
+
+static void drawNotice(void)
+{
+    if (!g_play.notice[0])
         return;
-    }
-
-    float scale = fminf(232 / s.game->cardWidth, 232 / s.game->cardHeight);
-    float width = roundf(s.game->cardWidth * scale), height = roundf(s.game->cardHeight * scale);
-    float y = floorf((SCREEN_H - height) / 2);
-    u32 image = card->faceUp ? frontOf(card) : backOf(card);
-    if (!drawImage(image, IMAGE_ZOOM, 4, y, width, height) && !drawImage(image, IMAGE_THUMB, 4, y, width, height))
-        C2D_DrawRectSolid(4, y, 0.5f, width, height, CLR_BLANK);
-
-    float textX = 4 + width + 12;
-    int count = s.selected.place == STACK ? s.table.stacks[s.selected.index].count : 1;
-    if (card->faceUp)
-        drawCardDetails(s.game, &s.game->pack.cards[card->card], textX, count > 1 ? 122 : 165);
-    else
-        drawText("Face down", textX, 8, 0.65f, CLR_TEXT, 0);
-    if (count > 1) {
-        char text[32];
-        snprintf(text, sizeof text, "%d cards in this stack", count);
-        drawText(text, textX, card->faceUp ? 146 : 34, 0.45f, CLR_SELECTED, 0);
-    }
-
-    const char *help;
-    if (s.selected.place == HAND)
-        help = "A: play\nY: play face down\nD-pad: select  B: menu";
-    else if (count > 1)
-        help = "A: draw  R: shuffle\nY: flip top card  X: rotate\nHold L + drag: move all\n"
-               "Hold L + Y: flip all\nB: menu";
-    else
-        help = "A: take into hand\nY: flip  X: rotate\nD-pad: select  B: menu";
-    drawText(help, textX, count > 1 ? 168 : 194, 0.42f, CLR_DIM, 0);
+    float size = fmaxf(0.38f, fminf(0.5f, (TOP_W - 16) / textWidth(g_play.notice, 1)));
+    C2D_DrawRectSolid(0, 0, 0.5f, TOP_W, 24, C2D_Color32(0, 0, 0, 0xD0));
+    drawTextFit(g_play.notice, 8, 12, size, CLR_SELECTED, TOP_W - 16);
 }
 
 void playDrawTop(void)
 {
-    drawSelectionTop();
-    if (s.notice[0]) {
-        C2D_DrawRectSolid(0, 0, 0.5f, TOP_W, 24, C2D_Color32(0, 0, 0, 0xD0));
-        drawText(s.notice, 8, 4, 0.5f, CLR_SELECTED, 0);
+    switch (s.dialog) {
+    case LOADING: deckLoadDrawTop(); return;
+    case SAVING: deckTextDrawTop(); return;
+    case SEARCHING: explorerDrawTop(); return;
+    case HELPING: drawHelp(); return;
+    default: playDrawClose();
+    }
+    drawNotice();
+}
+
+void playDrawBottom(void)
+{
+    switch (s.dialog) {
+    case LOADING: deckLoadDrawBottom(); return;
+    case SAVING: deckTextDrawBottom(); return;
+    case SEARCHING: explorerDrawBottom(); return;
+    default: playDrawTable();
+    }
+    if (s.dialog == LIST) {
+        listDraw(&s.list);
+    } else if (s.dialog == QUESTION) {
+        drawAsking();
+    } else if (s.dialog == DEALING) {
+        drawDealing();
+    } else if (s.dialog == HELPING) {
+        C2D_DrawRectSolid(0, 0, 0.5f, BOTTOM_W, SCREEN_H, C2D_Color32(0, 0, 0, 0xA0));
+        drawButton("B: Back to the table", 60, 104, 200, 32, true);
     }
 }

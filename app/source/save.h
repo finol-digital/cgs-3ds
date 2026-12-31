@@ -6,15 +6,13 @@
 
 #include "table.h"
 
-#define SAVE_MAX_SIZE (64 + TABLE_MAX_CARDS * (7 + 16 + 2) + TABLE_MAX_ITEMS * 12)
-
-// Set in the number of a deck that is not in the pack, but a file of the player (decks.h).
-#define SAVE_PLAYER_DECK 0x80000000u
+#define SAVE_MAX_SIZE \
+    (128 + TABLE_MAX_CARDS * (7 + 18 + 2) + TABLE_MAX_ITEMS * 13 + TABLE_MAX_HANDS * 2 + TABLE_NAMES * (TABLE_NAME + 1))
 
 // What there is to save besides the table.
 typedef struct {
-    uint32_t deck; // decksId() of the one chosen by the player, or PACK_NONE for the game's starting decks
     float viewX, viewY;
+    float zoom, angle; // zoom is 0 in saves of older versions
 } SaveView;
 
 // Fills a buffer of SAVE_MAX_SIZE bytes and returns the length used.
@@ -29,3 +27,4 @@ bool saveDecode(Table *table, SaveView *view, const Pack *pack, const uint8_t *d
 bool saveWrite(const char *path, const uint8_t *data, size_t length);
 bool saveRead(const char *path, Table *table, SaveView *view, const Pack *pack, uint8_t *buffer);
 bool saveExists(const char *path);
+void saveDelete(const char *path);

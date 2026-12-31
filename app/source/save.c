@@ -8,7 +8,7 @@
 #include <math.h>
 #include <string.h>
 
-#define VERSION 1
+#define VERSION 2 // 1 is still read
 #define HEADER 12
 
 typedef struct {
@@ -76,20 +76,43 @@ static uint32_t checksum(const uint8_t *data, size_t length) // FNV-1a
     return hash;
 }
 
+static void putCount(Writer *w, int count)
+{
+    put(w, count, 2);
+}
+
+// The names that stacks use, each as its length and bytes.
+static void putNames(Writer *w, const Table *table)
+{
+    putCount(w, TABLE_NAMES);
+    for (int i = 0; i < TABLE_NAMES; i++) {
+        size_t length = strlen(table->names[i]);
+        put(w, length, 1);
+        memcpy(w->at, table->names[i], length);
+        w->at += length;
+    }
+}
+
 size_t saveEncode(const Table *table, const SaveView *view, const Pack *pack, uint8_t *buffer)
 {
     Writer w = {buffer + HEADER};
     memcpy(w.at, pack->hash, sizeof pack->hash);
     w.at += sizeof pack->hash;
-    put(&w, view->deck, 4);
     putFloat(&w, view->viewX);
     putFloat(&w, view->viewY);
+    putFloat(&w, view->zoom);
+    putFloat(&w, view->angle);
     put(&w, table->random, 4);
     put(&w, table->random >> 32, 4);
-    put(&w, table->cardCount, 2);
-    put(&w, table->stackCount, 2);
-    put(&w, table->handCount, 2);
-    put(&w, table->itemCount, 2);
+    put(&w, table->points, 4);
+    put(&w, table->boards, 4);
+    putCount(&w, table->decksLoaded);
+    putCount(&w, table->cardCount);
+    putCount(&w, table->stackCount);
+    putCount(&w, table->itemCount);
+    putCount(&w, table->handCount);
+    putCount(&w, table->currentHand);
+    putCount(&w, tableFind(table, table->deck)); // ids are only for as long as the app runs
     for (int i = 0; i < table->cardCount; i++) {
         put(&w, table->cards[i].card, 4);
         put(&w, table->cards[i].below, 2);
@@ -101,15 +124,22 @@ size_t saveEncode(const Table *table, const SaveView *view, const Pack *pack, ui
         putFloat(&w, table->stacks[i].rotation);
         put(&w, table->stacks[i].top, 2);
         put(&w, table->stacks[i].count, 2);
+        put(&w, table->stacks[i].zone, 1);
+        put(&w, table->stacks[i].name, 1);
     }
-    for (int i = 0; i < table->handCount; i++)
-        put(&w, table->hand[i], 2);
+    for (int h = 0; h < table->handCount; h++) {
+        putCount(&w, table->hands[h].count);
+        for (int i = 0; i < table->hands[h].count; i++)
+            put(&w, table->hands[h].cards[i], 2);
+    }
     for (int i = 0; i < table->itemCount; i++) {
         putFloat(&w, table->items[i].x);
         putFloat(&w, table->items[i].y);
         put(&w, table->items[i].sides, 2);
         put(&w, table->items[i].value, 2);
+        put(&w, table->items[i].color, 1);
     }
+    putNames(&w, table);
 
     size_t length = w.at - buffer;
     w.at = buffer;
@@ -120,15 +150,19 @@ size_t saveEncode(const Table *table, const SaveView *view, const Pack *pack, ui
     return length;
 }
 
-// Every card must be in exactly one stack or in the hand.
+// Every card must be in exactly one stack or hand.
 static bool validPlaces(const Table *table)
 {
     bool seen[TABLE_MAX_CARDS] = {false};
-    int total = table->handCount;
-    for (int i = 0; i < table->handCount; i++) {
-        if (seen[table->hand[i]])
-            return false;
-        seen[table->hand[i]] = true;
+    int total = 0;
+    for (int h = 0; h < table->handCount; h++) {
+        const TableHand *hand = &table->hands[h];
+        for (int i = 0; i < hand->count; i++) {
+            if (seen[hand->cards[i]])
+                return false;
+            seen[hand->cards[i]] = true;
+        }
+        total += hand->count;
     }
     for (int i = 0; i < table->stackCount; i++) {
         int count = 0;
@@ -138,34 +172,73 @@ static bool validPlaces(const Table *table)
             seen[card] = true;
             count++;
         }
-        if (count != table->stacks[i].count)
+        if (count != table->stacks[i].count || (count > 1 && table->stacks[i].zone >= 0))
             return false;
         total += count;
     }
     return total == table->cardCount;
 }
 
+static void getHand(Reader *r, Table *table, TableHand *hand)
+{
+    for (int i = 0; i < hand->count && !r->failed; i++) {
+        hand->cards[i] = getInt(r, 2, 0, table->cardCount - 1);
+        table->cards[hand->cards[i]].faceUp = true;
+    }
+}
+
+static void getNames(Reader *r, Table *table)
+{
+    int count = getInt(r, 2, 0, TABLE_NAMES);
+    for (int i = 0; i < count && !r->failed; i++) {
+        int length = getInt(r, 1, 0, TABLE_NAME - 1);
+        if (r->end - r->at < length)
+            r->failed = true;
+        else
+            memcpy(table->names[i], r->at, length);
+        r->at += r->failed ? 0 : length;
+    }
+}
+
 bool saveDecode(Table *table, SaveView *view, const Pack *pack, const uint8_t *data, size_t length)
 {
     Reader r = {data + 4, data + length, false};
-    if (length < HEADER + sizeof pack->hash || memcmp(data, "CGSS", 4) != 0 || get(&r, 4) != VERSION ||
-        get(&r, 4) != checksum(data + HEADER, length - HEADER) ||
+    if (length < HEADER + sizeof pack->hash || memcmp(data, "CGSS", 4) != 0)
+        return false;
+    int version = getInt(&r, 4, 1, VERSION);
+    if (r.failed || get(&r, 4) != checksum(data + HEADER, length - HEADER) ||
         memcmp(r.at, pack->hash, sizeof pack->hash) != 0)
         return false;
     r.at += sizeof pack->hash;
 
     const float limitX = table->layout.matWidth, limitY = table->layout.matHeight;
-    view->deck = get(&r, 4);
-    if (!(view->deck & SAVE_PLAYER_DECK) && view->deck >= pack->deckCount) // also PACK_NONE has that bit
-        return false;
+    *view = (SaveView){0};
+    if (version == 1)
+        get(&r, 4); // the deck to deal again, which is now asked for
     view->viewX = getFloat(&r, limitX);
     view->viewY = getFloat(&r, limitY);
+    if (version > 1) {
+        view->zoom = getFloat(&r, 100);
+        view->angle = getFloat(&r, 360);
+    }
     table->random = get(&r, 4);
     table->random |= (uint64_t)get(&r, 4) << 32;
+    int deck = 0;
+    if (version > 1) {
+        table->points = getInt(&r, 4, -TABLE_MAX_POINTS, TABLE_MAX_POINTS);
+        table->boards = get(&r, 4);
+        table->decksLoaded = getInt(&r, 2, 0, INT16_MAX);
+    }
     table->cardCount = getInt(&r, 2, 0, TABLE_MAX_CARDS);
     table->stackCount = getInt(&r, 2, 0, table->cardCount);
-    table->handCount = getInt(&r, 2, 0, table->cardCount);
+    if (version == 1)
+        table->hands[0].count = getInt(&r, 2, 0, table->cardCount);
     table->itemCount = getInt(&r, 2, 0, TABLE_MAX_ITEMS);
+    if (version > 1) {
+        table->handCount = getInt(&r, 2, 1, TABLE_MAX_HANDS);
+        table->currentHand = getInt(&r, 2, 0, table->handCount - 1);
+        deck = getInt(&r, 2, -1, table->stackCount - 1);
+    }
     int last = table->cardCount - 1;
     for (int i = 0; i < table->cardCount && !r.failed; i++) {
         table->cards[i].card = get(&r, 4);
@@ -175,15 +248,23 @@ bool saveDecode(Table *table, SaveView *view, const Pack *pack, const uint8_t *d
             return false;
     }
     for (int i = 0; i < table->stackCount && !r.failed; i++) {
-        table->stacks[i].x = getFloat(&r, limitX);
-        table->stacks[i].y = getFloat(&r, limitY);
-        table->stacks[i].rotation = getFloat(&r, 360);
-        table->stacks[i].top = getInt(&r, 2, 0, last);
-        table->stacks[i].count = getInt(&r, 2, 1, table->cardCount);
+        TableStack *stack = &table->stacks[i];
+        stack->x = getFloat(&r, limitX);
+        stack->y = getFloat(&r, limitY);
+        stack->rotation = getFloat(&r, 360);
+        stack->top = getInt(&r, 2, 0, last);
+        stack->count = getInt(&r, 2, 1, table->cardCount);
+        stack->zone = version > 1 ? (int8_t)get(&r, 1) : -1;
+        stack->name = version > 1 ? (int8_t)get(&r, 1) : -1;
+        stack->id = ++table->nextId;
+        if (stack->zone < -1 || stack->zone >= table->layout.zoneCount || stack->name < -1 || stack->name >= TABLE_NAMES)
+            return false;
     }
-    for (int i = 0; i < table->handCount && !r.failed; i++) {
-        table->hand[i] = getInt(&r, 2, 0, last);
-        table->cards[table->hand[i]].faceUp = true;
+    table->deck = deck >= 0 && deck < table->stackCount ? table->stacks[deck].id : 0;
+    for (int h = 0; h < table->handCount && !r.failed; h++) {
+        if (version > 1)
+            table->hands[h].count = getInt(&r, 2, 0, table->cardCount);
+        getHand(&r, table, &table->hands[h]);
     }
     for (int i = 0; i < table->itemCount && !r.failed; i++) {
         TableItem *item = &table->items[i];
@@ -192,7 +273,11 @@ bool saveDecode(Table *table, SaveView *view, const Pack *pack, const uint8_t *d
         item->sides = getInt(&r, 2, 0, TABLE_MAX_SIDES);
         item->value = item->sides ? getInt(&r, 2, 1, item->sides)
                                   : getInt(&r, 2, TABLE_MIN_COUNTER, TABLE_MAX_COUNTER);
+        // Counters used to be blue.
+        item->color = version > 1 ? getInt(&r, 1, 0, TABLE_COLORS - 1) : item->sides ? 0 : TABLE_BLUE;
     }
+    if (version > 1)
+        getNames(&r, table);
     return !r.failed && r.at == r.end && validPlaces(table);
 }
 
@@ -248,4 +333,12 @@ bool saveExists(const char *path)
     if (file)
         fclose(file);
     return file != NULL;
+}
+
+void saveDelete(const char *path)
+{
+    char fresh[512];
+    remove(path);
+    if (newPath(fresh, sizeof fresh, path))
+        remove(fresh);
 }

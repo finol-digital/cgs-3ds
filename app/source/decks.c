@@ -58,17 +58,6 @@ const char *decksTitle(const Game *game, const DeckEntry *entry)
     return entry->builtIn == PACK_NONE ? entry->name : packDeckName(&game->pack, entry->builtIn);
 }
 
-uint32_t decksId(const DeckEntry *entry)
-{
-    if (entry->builtIn != PACK_NONE)
-        return entry->builtIn;
-    uint32_t hash = 2166136261u; // FNV-1a
-    for (const char *c = entry->name; *c; c++)
-        hash = (hash ^ (unsigned char)*c) * 16777619u;
-    hash |= SAVE_PLAYER_DECK;
-    return hash == PACK_NONE ? SAVE_PLAYER_DECK : hash;
-}
-
 const char *decksLoad(const Game *game, const char *folder, const DeckEntry *entry, Deck *deck, DeckMissing *missing)
 {
     if (entry->builtIn != PACK_NONE) {

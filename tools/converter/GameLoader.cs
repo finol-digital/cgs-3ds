@@ -54,7 +54,16 @@ public sealed class GameLoader
             FindImage("CardBack", _game.CardBackImageFileType, "card back"),
             FindImage("Banner", _game.BannerImageFileType, "banner"),
             FindImage("PlayMat", _game.PlayMatImageFileType, _game.PlayMatImageUrl == null ? null : "play mat"),
-            languages, _warnings);
+            LoadBoards(), languages, _warnings);
+    }
+
+    private Dictionary<string, string> LoadBoards()
+    {
+        var boards = new Dictionary<string, string>();
+        foreach (var id in _game.GameBoardCards.SelectMany(card => card.Boards ?? []).Select(board => board.Id).Distinct())
+            if (FindImage($"boards/{id}", _game.GameBoardImageFileType, $"game board {id}") is { } path)
+                boards[id] = path;
+        return boards;
     }
 
     /// <summary>Fails clearly on features that would otherwise give an incomplete pack.</summary>

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 //
 // Tests deck.c and decks.c on a PC with a made-up game, and the built-in decks of packs:
-//   cc -std=gnu11 -Wall -Wextra -o deck_test app/tests/deck_test.c app/source/{deck,decks,text,pack,save,table}.c -lm
+//   cc -std=gnu11 -Wall -Wextra -o deck_test app/tests/deck_test.c app/source/{deck,decks,text,pack,save,table,setup,search}.c -lm
 //   ./deck_test packs/*.cgspack
 
 #include "../source/decks.h"
-#include "../source/save.h"
+#include "../source/setup.h"
 #include "../source/text.h"
 
 #include <stdlib.h>
@@ -185,8 +185,8 @@ static void testWrite(void)
 
     // Extra cards come first. An enum property only has to contain the value.
     s_game.extraCount = 2;
-    s_game.extras[0] = (GameExtra){"Heroes", "Hero", 0};
-    s_game.extras[1] = (GameExtra){"Tokens", "Token", 0};
+    s_game.extras[0] = (GameExtra){.group = "Heroes", .value = "Hero"};
+    s_game.extras[1] = (GameExtra){.group = "Tokens", .value = "Token"};
     CHECK(deckWrite(&s_deck, &s_game, s_reprint, s_text, sizeof s_text));
     CHECK(strncmp(s_text, "### Test Deck: Mine\n## Tokens\n2 Token\n## Heroes\n1 Hero\n## Main Deck\n1 1 Circle\n", 79) == 0);
     deckRead(&s_other, &s_game, s_text, &s_missing);
@@ -218,8 +218,6 @@ static void testFiles(void)
     CHECK(decksFind(&s_game, folder, entries) == 3);
     CHECK(strcmp(entries[0].name, "Alpha") == 0 && strcmp(entries[1].name, "beta") == 0);
     CHECK(strcmp(entries[2].name, "Starter") == 0 && entries[2].builtIn == 0);
-    CHECK(decksId(&entries[2]) == 0 && decksId(&entries[0]) != decksId(&entries[1]));
-    CHECK((decksId(&entries[0]) & SAVE_PLAYER_DECK) && decksId(&entries[0]) != PACK_NONE);
     CHECK(!decksLoad(&s_game, folder, &entries[0], &s_deck, &s_missing) && s_deck.count == 1 && s_missing.count == 1);
     CHECK(!decksLoad(&s_game, folder, &entries[1], &s_deck, &s_missing) && s_deck.count == 2 && s_missing.count == 0);
     CHECK(strcmp(s_deck.name, "beta") == 0);
@@ -239,6 +237,94 @@ static void testFiles(void)
         decksSafeName(name);
         CHECK(strcmp(name, names[i][1]) == 0);
     }
+}
+
+static const char *stackName(const Table *table, const Setup *setup, int index)
+{
+    return tableName(table, tableFind(table, setup->stacks[index]));
+}
+
+static const TableStack *stackOf(const Table *table, const Setup *setup, int index)
+{
+    return &table->stacks[tableFind(table, setup->stacks[index])];
+}
+
+// Puts decks on a table: heroes and tokens are extras, and the hero starts in play.
+static void testSetup(void)
+{
+    static Table table;
+    static Setup setup;
+    Search search;
+    Game game = s_game;
+    const SetupArea area = {-8, -6, 8, 6};
+    game.cardWidth = 2.5f;
+    game.cardHeight = 3.5f;
+    game.matWidth = game.matHeight = 36;
+    game.gridX = game.gridY = 0.5f;
+    game.cardRotationProperty = -1;
+    game.extraCount = 3;
+    game.extras[0] = (GameExtra){.group = "Heroes", .value = "Hero", .title = "Helden"};
+    game.extras[1] = (GameExtra){.group = "Tokens", .value = "Token", .title = "Marken"};
+    game.extras[2] = (GameExtra){.group = "Heroes", .value = "Sidekick", .title = "Helden"};
+    game.playCardCount = 2;
+    game.playCards[0] = (GamePlayCard){.query = "hero", .x = 3, .y = 9, .rotation = 90};
+    game.playCards[1] = (GamePlayCard){.query = "ace", .deck = 2};
+    game.boardCount = 2;
+    strcpy(game.boards[0].card, "nobody");
+    strcpy(game.boards[1].card, "h1");
+    static PackCard cards[CARDS];
+    memcpy(cards, game.pack.cards, sizeof cards);
+    for (int i = 0; i < CARDS; i++)
+        cards[i].order = cards[i].row = i; // as in real packs
+    game.pack.cards = cards;
+    game.pack.stringsLength = s_stringsLength;
+    CHECK(searchOpen(&search, &game));
+    deckRead(&s_deck, &game, "10 Ace\n1 Hero\n2 Token", &s_missing);
+    strcpy(s_deck.name, "Mine");
+
+    TableLayout layout = setupLayout(&game);
+    tableClear(&table, &layout, 1);
+    CHECK(setupDeck(&setup, &table, &game, &search, &s_deck, area) && setup.stackCount == 3);
+    CHECK(strcmp(stackName(&table, &setup, 0), "Mine") == 0 && strcmp(stackName(&table, &setup, 1), "Helden") == 0);
+    CHECK(strcmp(stackName(&table, &setup, 2), "Marken") == 0 && stackOf(&table, &setup, 2)->count == 2);
+    CHECK(stackOf(&table, &setup, 0)->count == 10 && table.deck == setup.stacks[0] && table.boards == 2);
+    CHECK(stackOf(&table, &setup, 1)->y == stackOf(&table, &setup, 0)->y);
+    CHECK(stackOf(&table, &setup, 1)->x > stackOf(&table, &setup, 0)->x + 2.4f);
+    for (int i = 0; i < 3; i++)
+        CHECK(tableStackAt(&table, table.stacks[i].x, table.stacks[i].y) == i); // none covers another
+
+    CHECK(setup.playCount == 1);
+    setupPlay(&setup, &table);
+    CHECK(table.stackCount == 3 && tableFind(&table, setup.stacks[1]) == -1); // the only card of its stack
+    CHECK(table.stacks[2].x == 3 && table.stacks[2].y == 9 && table.stacks[2].rotation == 90);
+    CHECK(table.cards[table.stacks[2].top].faceUp);
+
+    // The second deck goes to the second block of positions.
+    game.positionCount = 6;
+    for (int i = 0; i < 6; i++)
+        game.positions[i].x = i;
+    CHECK(setupDeck(&setup, &table, &game, &search, &s_deck, area));
+    for (int i = 0; i < 3; i++)
+        CHECK(stackOf(&table, &setup, i)->x == 3 + i && stackOf(&table, &setup, i)->y == 0);
+    CHECK(setup.playCount == 2 && table.decksLoaded == 2);
+
+    // Too few positions for that are for one stack after another.
+    game.positionCount = 2;
+    strcpy(game.deckName, "Library");
+    tableClear(&table, &layout, 1);
+    CHECK(setupDeck(&setup, &table, &game, &search, &s_deck, area));
+    CHECK(stackOf(&table, &setup, 0)->x == 0 && stackOf(&table, &setup, 1)->x == 1);
+    CHECK(stackOf(&table, &setup, 2)->x > 2 && strcmp(stackName(&table, &setup, 0), "Library") == 0);
+
+    s_deck.count = 0;
+    CHECK(!setupDeck(&setup, &table, &game, &search, &s_deck, area));
+    s_deck.count = TABLE_MAX_CARDS;
+    CHECK(!setupDeck(&setup, &table, &game, &search, &s_deck, area));
+
+    CHECK(setupRotation(&game, 0) == 0);
+    game.cardRotation = -90;
+    CHECK(setupRotation(&game, 0) == -90);
+    searchClose(&search);
 }
 
 // Every built-in deck, and a deck of all cards, must be the same after saving and reading it.
@@ -278,6 +364,7 @@ int main(int argc, char **argv)
     testRead();
     testWrite();
     testFiles();
+    testSetup();
     for (int i = 1; i < argc; i++)
         testPack(argv[i]);
     printf("deck: ok\n");

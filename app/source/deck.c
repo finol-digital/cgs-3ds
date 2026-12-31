@@ -303,7 +303,7 @@ typedef struct {
     int count, extra; // the first of game->extras with the group, or -1
 } Line;
 
-static int extraOf(const Game *game, uint32_t card)
+int deckExtra(const Game *game, uint32_t card)
 {
     for (int i = 0; i < game->extraCount; i++) {
         const GameExtra *extra = &game->extras[i];
@@ -327,7 +327,7 @@ static int countLines(const Deck *deck, const Game *game, Line *lines)
         while (line < count && found[line].card != deck->cards[i])
             line++;
         if (line == count)
-            found[count++] = (Line){deck->cards[i], 0, extraOf(game, deck->cards[i])};
+            found[count++] = (Line){deck->cards[i], 0, deckExtra(game, deck->cards[i])};
         found[line].count++;
     }
     for (int i = 0; i < count; i++) {

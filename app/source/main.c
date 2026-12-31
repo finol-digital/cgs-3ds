@@ -12,6 +12,7 @@
 #include "input.h"
 #include "menu.h"
 #include "play.h"
+#include "save.h"
 #include "settings.h"
 #include "ui.h"
 
@@ -78,7 +79,7 @@ static void closeGame(App *app)
     if (!app->open)
         return;
     if (app->screen == TABLE)
-        playSave(); // does nothing if it was saved already
+        playClose();
     else if (app->screen == EDITOR)
         editorClose();
     else
@@ -127,7 +128,7 @@ static void deleteGame(App *app, int game)
         closeGame(app);
     bool deleted = remove(path) == 0;
     if (deleted) {
-        remove(save); // there may be none
+        saveDelete(save);
         decksDeleteAll(decks);
     }
     menuFindGames();

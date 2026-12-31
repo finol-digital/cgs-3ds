@@ -33,6 +33,7 @@ public static class PackWriter
         var cardBack = images.Add(game.CardBackPath);
         var banner = images.Add(game.BannerPath);
         var playMat = images.Add(game.PlayMatPath);
+        var boards = game.Boards.ToDictionary(board => board.Key, board => images.Add(board.Value));
 
         var backs = new Section("BACK");
         foreach (var (id, path) in game.Backs)
@@ -81,7 +82,7 @@ public static class PackWriter
         }
 
         var meta = new Section("META");
-        meta.Bytes(Encoding.UTF8.GetBytes(Metadata(game, cardBack, banner, playMat)));
+        meta.Bytes(Encoding.UTF8.GetBytes(Metadata(game, cardBack, banner, playMat, boards)));
         var (index, thumbnails, zooms) = images.Build();
         var (languages, languageIndexes, languageStrings) = Languages(game, sorted, strings);
         var text = new Section("STRS");
@@ -115,6 +116,12 @@ public static class PackWriter
                         Add(value.Value, to.EnumLabel(path, value.Key, value.Value))));
             }
 
+            // Added later, so clients must not rely on them being there.
+            var play = game.Definition;
+            index.Add(Add(play.GamePlayDeckName, to.GamePlayDeckName(play.GamePlayDeckName)));
+            index.AddRange(play.GamePlayZones.Select(zone => Add(zone.Name ?? "", to.ZoneName(zone.Name ?? ""))));
+            index.AddRange(play.Extras.Select(extra => Add(extra.Group ?? "", to.ExtraGroupName(extra.Group ?? ""))));
+
             var labels = (uint)index.Count;
             index.AddRange(cards.Select(card => Add(card.Card.Name, to.CardName(card.Card))));
             index.AddRange(game.Sets.Select(set => Add(set.Name, to.SetName(set))));
@@ -137,7 +144,8 @@ public static class PackWriter
     private static EnumDef? Enum(Game game, string path) =>
         game.Definition.Enums.FirstOrDefault(definition => definition.Property == path);
 
-    private static string Metadata(Game game, uint cardBack, uint banner, uint playMat)
+    private static string Metadata(Game game, uint cardBack, uint banner, uint playMat,
+        Dictionary<string, uint> boards)
     {
         static int? Image(uint index) => index == None ? null : (int)index;
         var g = game.Definition;
@@ -160,10 +168,17 @@ public static class PackWriter
             }),
             g.CardNameIsUnique,
             g.CardRotationDefault,
+            CardRotationIdentifier = g.CardRotationIdentifier is { Length: > 0 } identifier ? identifier : null,
             g.DeckFileTxtId,
             g.DeckSharePreference,
             g.DeckPlayCards,
             Extras = g.Extras.Count > 0 ? g.Extras : null,
+            GameBoardCards = boards.Count == 0 ? null : g.GameBoardCards.Select(card => new
+            {
+                card.Card,
+                Boards = (card.Boards ?? []).Where(board => boards.ContainsKey(board.Id))
+                    .Select(board => new { board.Id, board.OffsetMin, board.Size, Image = boards[board.Id] })
+            }),
             g.GameCardRotationDegrees,
             g.GameDefaultCardAction,
             g.GamePlayDeckName,

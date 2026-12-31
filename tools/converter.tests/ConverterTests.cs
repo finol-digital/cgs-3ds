@@ -159,7 +159,8 @@ public sealed class ConverterTests : IDisposable
               "cards": { "a2": { "name": "Zweite Ameise" }, "z": { "properties": { "tags": "Streifen" } } },
               "properties": { "power": { "display": "Kraft", "displayEmpty": "keine" } },
               "enums": { "kind": { "0x1": "Feuer" } },
-              "sets": { "S1": { "name": "Erstes Set" } }, "decks": { "Starter": { "name": "Anfang" } } }
+              "sets": { "S1": { "name": "Erstes Set" } }, "decks": { "Starter": { "name": "Anfang" } },
+              "extraGroups": { "Side": "Nebendeck" } }
             """);
         var pack = Convert(expectedWarnings: 1); // fr was never downloaded
         Assert.Equal(["en", "de"], pack.Meta["languages"]!.Select(language => (string?)language["code"]));
@@ -167,7 +168,7 @@ public sealed class ConverterTests : IDisposable
         Assert.Equal("Test Game!", (string?)pack.Meta["languages"]![1]!["name"]);
 
         var (labels, names, properties) = pack.Language("de");
-        Assert.Equal((IEnumerable<string?>)["Test Game!", null, null, "Feuer", null, "Kraft", "keine", null, null], labels);
+        Assert.Equal((IEnumerable<string?>)["Test Game!", null, null, "Feuer", null, "Kraft", "keine", null, null, null, "Nebendeck"], labels);
         Assert.Equal((IEnumerable<string?>)["Ameise", "Zweite Ameise", null, null, null, null, "Erstes Set", null, "Anfang"], names);
         Assert.Equal((IEnumerable<string?>)["Feuer | Water", null, "Streifen"], properties[pack.Cards.Single(card => card.Id == "z").Row]);
         Assert.Equal((IEnumerable<string?>)[null, "keine", null], properties[pack.Cards.Single(card => card.Id == "a1").Row]);
@@ -226,6 +227,34 @@ public sealed class ConverterTests : IDisposable
         Assert.Equal("kind", (string?)pack.Meta["extras"]![0]!["property"]);
         Assert.Equal(0, (int)pack.Meta["images"]!["cardBack"]!);
         Assert.Null(pack.Meta["images"]!["playMat"]);
+    }
+
+    [Fact]
+    public void MetadataHasWhatTheTableNeeds()
+    {
+        Write("cgs.json", Definition.Replace("\"enums\":", """
+            "cardRotationIdentifier": "power", "gameBoardImageFileType": "png",
+            "gameBoardCards": [{ "card": "z", "boards": [
+              { "id": "B1", "offsetMin": { "x": 1, "y": 2 }, "size": { "x": 3, "y": 4 } },
+              { "id": "Lost", "offsetMin": { "x": 0, "y": 0 }, "size": { "x": 1, "y": 1 } }] }],
+            "gameBoardUrls": [{ "id": "B1", "url": "https://example.com/B1.png" }],
+            "gamePlayDeckName": "Library",
+            "gamePlayDeckPositions": [{ "x": -5, "y": 3 }],
+            "gamePlayZones": [{ "type": "horizontal", "name": "Front", "position": { "x": 0, "y": 1 },
+              "size": { "x": 10, "y": 4 }, "face": "up", "defaultCardAction": "rotate" }],
+            "enums":
+            """));
+        Image("boards/B1");
+        var pack = Convert(expectedWarnings: 1); // Lost has no image
+        Assert.Equal("power", (string?)pack.Meta["cardRotationIdentifier"]);
+        var board = pack.Meta["gameBoardCards"]![0]!["boards"]!.Single();
+        Assert.Equal(("B1", 2, 3), ((string?)board["id"], (int)board["offsetMin"]!["y"]!, (int)board["size"]!["x"]!));
+        Assert.Equal(20, pack.Zoom((uint)board["image"]!).Width);
+        Assert.Equal("Library", (string?)pack.Meta["gamePlayDeckName"]);
+        Assert.Equal(-5, (int)pack.Meta["gamePlayDeckPositions"]![0]!["x"]!);
+        var zone = pack.Meta["gamePlayZones"]![0]!;
+        Assert.Equal(("horizontal", "up", "rotate"),
+            ((string?)zone["type"], (string?)zone["face"], (string?)zone["defaultCardAction"]));
     }
 
     [Fact]

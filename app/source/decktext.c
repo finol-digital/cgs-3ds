@@ -217,7 +217,7 @@ void deckTextDrawTop(void)
         snprintf(text, sizeof text, "%d card%s for %s", s.deck->count, s.deck->count == 1 ? "" : "s", s.game->name);
         if (!s.edited) // the text may have other cards
             y = drawText(text, 20, y, 0.55f, CLR_TEXT, TOP_W - 40) + 8;
-        drawText("Saved decks can also be played with: choose \"Other deck...\" in the menu of the table.", 20, y, 0.55f,
+        drawText("Saved decks can also be played with: choose \"Load a deck...\" in the menu of the table.", 20, y, 0.55f,
                  CLR_TEXT, TOP_W - 40);
     } else {
         drawText("On each line, enter:\n<Quantity> <Card Name>\n\nFor example:\n4 Super Awesome Card\n"
