@@ -193,7 +193,7 @@ current hand. The top screen shows the selected card and what the buttons do. **
 - **Hold** a stack for half a second and then drag, or hold **L** and drag, to move the whole stack.
 - **Double tap** does what the game or zone says to a card: flip, rotate, tap, move or delete it. On a stack it shows
   the cards, where you can take any of them out or put cards in between. On a die it rolls it.
-- Select something and press **X** for all that can be done with it: draw, view, shuffle, flip, rotate, tap, move
+- Select a card or stack and press **X** for all that can be done with it: draw, view, shuffle, flip, rotate, tap, move
   to a hand, zone or stack, save a stack as a deck, or delete. Buttons in the bar have the most common ones.
 - **Circle Pad** moves the card, stack, die or counter that is selected on the table, and the view follows only when it
   reaches an edge. Let go to put it down, as if it was dragged there. With nothing selected on the table, it moves the
@@ -205,7 +205,10 @@ current hand. The top screen shows the selected card and what the buttons do. **
   until you tap it to choose another. Cards dropped on it go on top of that deck.
 - Cards dropped into a row or column of the game (`gamePlayZones`) line up there. Tap a dice zone to roll the dice in
   it; it shows their sum. Shaking the console rolls all dice if you turn that on in the play settings.
-- Dice and counters have a color and a value you can set. A counter dropped on another one is added to it.
+- Dice and counters have a color and a value you can set. With one selected, **R** adds one to it and **L** takes one (when you
+  let go of it), **Y** changes the color and **X** deletes it. **A** rolls a die, or sets the value of a counter. **ZL** sets
+  the number of sides of a die, and **ZR** its value. The bar has buttons for the same, with the value between **-** and **+**;
+  tap it to enter another. A counter dropped on another one is added to it.
 - With nothing selected, the bar has your points (tap the number to enter them), **Cards**, which puts the cards you
   find on the table, and **Decks**, which adds another deck.
 - With nothing selected, **A** is Draw 1, **B** Draw X, **X** Decks and **Y** Cards. **R** adds a point, and **L** takes one

@@ -16,7 +16,7 @@
 #define TABS_H 18
 #define HAND_H 58
 #define VIEWER_H 72 // the cards of a stack, below the bar
-#define ACTIONS 5   // buttons in the bar
+#define ACTIONS 7   // buttons in the bar
 
 typedef enum { NOTHING, STACK, HAND, ITEM, VIEWED } Selected;
 

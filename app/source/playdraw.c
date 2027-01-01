@@ -375,10 +375,14 @@ static void drawBar(void)
     drawTextCentered("Menu", left / 2, BAR_H / 2, 0.42f, CLR_TEXT);
     for (int i = 0; i < count; i++) {
         float x = playActionX(i, count, &width);
-        char points[16];
         if (!texts[i][0]) {
-            snprintf(points, sizeof points, "%d", table->points);
-            drawTextCentered(points, x + width / 2, BAR_H / 2, 0.55f, CLR_GOLD);
+            // The points, or the value of the die or counter that the buttons are for
+            const TableItem *item = g_settings.showActions && playSelectedItem() >= 0 ? &table->items[playSelectedItem()] : NULL;
+            char number[16];
+            snprintf(number, sizeof number, "%d", item ? item->value : table->points);
+            if (item && playIsRolling(item->id))
+                strcpy(number, "...");
+            drawTextCentered(number, x + width / 2, BAR_H / 2, fminf(0.55f, (width - 2) / textWidth(number, 1)), CLR_GOLD);
             continue;
         }
         drawButton("", x + 1, 1, width - 2, BAR_H - 2, false);
@@ -450,9 +454,9 @@ static void drawItemClose(const TableItem *item)
     drawText(text, 20, 28, 0.7f, CLR_TEXT, 0);
     snprintf(text, sizeof text, "%d", item->value);
     drawTextCentered(rolling ? "..." : text, TOP_W / 2, 114, 2.6f, CLR_TEXT);
-    drawText(item->sides ? "A or double tap: roll   Y: next value\nX: more   B: deselect   START: menu"
-                         : "A: add 1   Y: subtract 1   Hold L: by 10\nX: more   B: deselect   START: menu",
-             20, 196, 0.5f, CLR_DIM, 0);
+    drawText(item->sides ? "A or double tap: roll   L / R: count\nZL: sides   ZR: value   Y: color   X: delete\nB: deselect   START: menu"
+                         : "L / R: count   A: value\nY: color   X: delete\nB: deselect   START: menu",
+             20, 184, 0.5f, CLR_DIM, 0);
 }
 
 void playDrawClose(void)

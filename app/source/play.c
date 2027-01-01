@@ -602,15 +602,15 @@ static void openColors(void)
     s.list.focus = table->items[playSelectedItem()].color;
 }
 
-static void actOnItem(int action, int step)
+static void actOnItem(int action)
 {
     int index = playSelectedItem();
     TableItem *item = &table->items[index];
     int number = action == SIDES ? item->sides : item->value;
     switch (action) {
     case ROLL: roll(index); break;
-    case PLUS: tableSetValue(table, index, item->sides && item->value == item->sides ? 1 : item->value + step); break;
-    case MINUS: tableSetValue(table, index, item->sides && item->value == 1 ? item->sides : item->value - step); break;
+    case PLUS: tableSetValue(table, index, item->sides && item->value == item->sides ? 1 : item->value + 1); break;
+    case MINUS: tableSetValue(table, index, item->sides && item->value == 1 ? item->sides : item->value - 1); break;
     case VALUE:
         if (typeNumber("Value", &number))
             tableSetValue(table, index, number);
@@ -705,9 +705,10 @@ int playActions(int ids[ACTIONS], const char *texts[ACTIONS])
         if (die)
             ADD(ROLL, "Roll");
         ADD(MINUS, "-");
+        ADD(VALUE, "");
         ADD(PLUS, "+");
-        if (!die)
-            ADD(VALUE, "Value");
+        if (die)
+            ADD(SIDES, "Sides");
         ADD(COLOR, "Color");
         ADD(DELETE, "Delete");
     } else if (g_settings.showActions && playSelectedCard(&place)) {
@@ -728,7 +729,7 @@ int playActions(int ids[ACTIONS], const char *texts[ACTIONS])
             ADD(TAP, "Tap");
         }
         ADD(MOVE, "Move");
-        if (count < ACTIONS)
+        if (count < 5) // more would be too narrow for these
             ADD(DELETE, "Delete");
     } else {
         ADD(POINTS_DOWN, "-");
@@ -741,23 +742,11 @@ int playActions(int ids[ACTIONS], const char *texts[ACTIONS])
     return count;
 }
 
-// Everything that can be done with what is selected
+// Everything that can be done with the selected card or stack
 static void openActions(void)
 {
     TablePlace place;
     List *list = &s.list;
-    if (playSelectedItem() >= 0) {
-        bool die = table->items[playSelectedItem()].sides > 0;
-        openList(FOR_ACTION, die ? "Die" : "Counter", 1);
-        if (die)
-            listAdd(list, ROLL, "Roll");
-        listAdd(list, VALUE, "Set the value...");
-        if (die)
-            listAdd(list, SIDES, "Set the number of sides...");
-        listAdd(list, COLOR, "Color...");
-        listAdd(list, DELETE, "Delete");
-        return;
-    }
     if (!playSelectedCard(&place)) {
         NOTICE("Select a card first");
         return;
@@ -875,7 +864,7 @@ static void perform(int action)
     TablePlace place;
     int number = table->points, stack;
     if (playSelectedItem() >= 0 && ((action >= ROLL && action <= MINUS) || action == DELETE)) {
-        actOnItem(action, 1);
+        actOnItem(action);
         return;
     }
     switch (action) {
@@ -1258,18 +1247,35 @@ static void pressUnselected(const Input *input)
         tapTab(table->handCount > 1 ? 1 : TAB_ADD);
 }
 
-// L takes a point when it is let go, as holding it changes what other controls do.
+// L takes a point, or one from the selected die or counter, when it is let go, as holding it changes what other controls do.
 static void updateL(const Input *input)
 {
     bool others = (input->held & ~KEY_L) || abs(input->circle.dx) > 20 || abs(input->circle.dy) > 20;
-    if (s.dialog || others || g_play.selected.place != NOTHING)
+    if (s.dialog || others || (g_play.selected.place != NOTHING && playSelectedItem() < 0))
         s.tapsL = false;
     else if (input->down & KEY_L)
         s.tapsL = true;
     else if (s.tapsL && !(input->held & KEY_L)) {
         s.tapsL = false;
-        perform(POINTS_DOWN);
+        perform(playSelectedItem() >= 0 ? MINUS : POINTS_DOWN);
     }
+}
+
+static void pressItem(const Input *input)
+{
+    bool die = table->items[playSelectedItem()].sides > 0;
+    if (input->down & KEY_A)
+        perform(die ? ROLL : VALUE);
+    else if (input->down & KEY_X)
+        perform(DELETE);
+    else if (input->down & KEY_Y)
+        perform(COLOR);
+    else if (input->down & KEY_R)
+        perform(PLUS);
+    else if (die && (input->down & KEY_ZL))
+        perform(SIDES);
+    else if (die && (input->down & KEY_ZR))
+        perform(VALUE);
 }
 
 static void pressButtons(const Input *input)
@@ -1278,23 +1284,12 @@ static void pressButtons(const Input *input)
         pressUnselected(input);
         return;
     }
-    int stack = playSelectedStack();
-    bool many = stack >= 0 && table->stacks[stack].count > 1;
     if (playSelectedItem() >= 0) {
-        // Holding a button keeps counting.
-        int step = input->held & KEY_L ? 10 : 1;
-        if (table->items[playSelectedItem()].sides > 0 && (input->down & KEY_A))
-            actOnItem(ROLL, 1);
-        else if (table->items[playSelectedItem()].sides > 0 && (input->repeat & KEY_Y))
-            actOnItem(PLUS, 1);
-        else if (input->repeat & KEY_A)
-            actOnItem(PLUS, step);
-        else if (input->repeat & KEY_Y)
-            actOnItem(MINUS, step);
-        else if (input->down & KEY_X)
-            openActions();
+        pressItem(input);
         return;
     }
+    int stack = playSelectedStack();
+    bool many = stack >= 0 && table->stacks[stack].count > 1;
     if (input->down & KEY_X)
         openActions();
     else if (input->down & KEY_A)
@@ -1599,6 +1594,7 @@ static void checkSelection(void)
         g_play.viewing = 0;
     if (playIsThere(g_play.selected))
         return;
+    s.tapsL = false; // it was for what is gone
     if (g_play.selected.place == HAND)
         playSelectHand(g_play.selected.index);
     else if (g_play.selected.place == VIEWED && g_play.viewing)
@@ -1738,19 +1734,21 @@ static void drawHelp(void)
         {"Double tap", "flip or turn a card, show a stack, roll a die"},
         {"Circle Pad", "move the selection or table   L: zoom and turn"},
         {"D-Pad", "select   L + left or right: switch hands"},
-        {"A", "draw, take or play the selected card, or roll"},
+        {"A", "draw, take or play the selected card"},
         {"Y", "flip it, or play it face down   L + Y: flip all"},
         {"X", "everything else that can be done with it"},
         {"R", "shuffle a stack, or turn a card"},
+        {"Die, counter", "L and R: count   X: delete   Y: color"},
+        {"", "A: roll, or counter value   ZL: sides   ZR: value"},
         {"B", "deselect   START: the menu"},
         {"Deselected", "A: draw 1   B: draw X   X: decks   Y: cards"},
         {"", "L and R: points   ZL and ZR: hands"},
     };
     drawBackground(TOP_W, 0, SCREEN_H);
     drawText("How to play", 16, 8, 0.65f, CLR_GOLD, 0);
-    for (int i = 0; i < 12; i++) {
-        drawText(lines[i][0], 16, 29 + i * 16, 0.45f, CLR_GOLD, 0);
-        drawText(lines[i][1], 112, 29 + i * 16, 0.45f, CLR_TEXT, 0);
+    for (int i = 0; i < 14; i++) {
+        drawText(lines[i][0], 16, 27 + i * 14, 0.45f, CLR_GOLD, 0);
+        drawText(lines[i][1], 112, 27 + i * 14, 0.45f, CLR_TEXT, 0);
     }
     if (g_play.game->rulesUrl[0]) {
         char text[300];
