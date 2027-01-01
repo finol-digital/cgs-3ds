@@ -8,7 +8,7 @@
 #include <math.h>
 #include <string.h>
 
-#define VERSION 2 // 1 is still read
+#define VERSION 3 // 1 and 2 are still read
 #define HEADER 12
 
 typedef struct {
@@ -135,6 +135,7 @@ size_t saveEncode(const Table *table, const SaveView *view, const Pack *pack, ui
     for (int i = 0; i < table->itemCount; i++) {
         putFloat(&w, table->items[i].x);
         putFloat(&w, table->items[i].y);
+        putFloat(&w, table->items[i].rotation);
         put(&w, table->items[i].sides, 2);
         put(&w, table->items[i].value, 2);
         put(&w, table->items[i].color, 1);
@@ -276,6 +277,7 @@ bool saveDecode(Table *table, SaveView *view, const Pack *pack, const uint8_t *d
         item->id = ++table->nextId;
         item->x = getFloat(&r, limitX);
         item->y = getFloat(&r, limitY);
+        item->rotation = version > 2 ? getFloat(&r, 360) : 0;
         item->sides = getInt(&r, 2, 0, TABLE_MAX_SIDES);
         item->value = item->sides ? getInt(&r, 2, 1, item->sides)
                                   : getInt(&r, 2, TABLE_MIN_COUNTER, TABLE_MAX_COUNTER);

@@ -74,6 +74,7 @@ static struct {
 
     // Circle Pad
     bool turning; // the view
+    Selection turned; // what it is turning instead
     float steerX, steerY; // where what it moves is on the table
     int restFrames;
 
@@ -703,12 +704,10 @@ int playActions(int ids[ACTIONS], const char *texts[ACTIONS])
     if (g_settings.showActions && playSelectedItem() >= 0) {
         bool die = table->items[playSelectedItem()].sides > 0;
         if (die)
-            ADD(ROLL, "Roll");
+            ADD(ROLL, "Roll"), ADD(SIDES, "Sides");
         ADD(MINUS, "-");
         ADD(VALUE, "");
         ADD(PLUS, "+");
-        if (die)
-            ADD(SIDES, "Sides");
         ADD(COLOR, "Color");
         ADD(DELETE, "Delete");
     } else if (g_settings.showActions && playSelectedCard(&place)) {
@@ -1523,7 +1522,40 @@ static void steer(float dx, float dy)
     g_play.touchY = fmaxf(BAR_H + (playViewed() >= 0 ? VIEWER_H : 0), fminf(playTableBottom() - 1, screenY));
 }
 
-// The Circle Pad moves what is selected on the table, or else the view. With L, it zooms and turns it.
+static float *selectedRotation(void)
+{
+    int stack = playSelectedStack(), item = playSelectedItem();
+    return stack >= 0 ? &table->stacks[stack].rotation : item >= 0 ? &table->items[item].rotation : NULL;
+}
+
+static void turnSelected(float degrees)
+{
+    if (s.touch != DRAGGING) {
+        if (s.touch != NO_TOUCH)
+            return;
+        s.touched = g_play.selected;
+        if (!canDrag())
+            return;
+    }
+    if (playSelectedStack() >= 0)
+        tableRotate(table, playSelectedStack(), degrees);
+    else
+        tableRotateItem(table, playSelectedItem(), degrees);
+    s.turned = g_play.selected;
+}
+
+// Makes what was turned straight, if it nearly is.
+static void stopTurning(void)
+{
+    const float *rotation = selectedRotation();
+    bool same = s.turned.place == g_play.selected.place && s.turned.index == g_play.selected.index;
+    if (rotation && same && fabsf(remainderf(*rotation, 90)) <= TURN_SNAP)
+        turnSelected(-remainderf(*rotation, 90));
+    s.turned = (Selection){NOTHING, 0};
+}
+
+// The Circle Pad moves what is selected on the table, or else the view. With L, it turns what is selected, or else
+// zooms and turns the view.
 static void updateView(const Input *input)
 {
     float dx = abs(input->circle.dx) > 20 ? input->circle.dx / 25.0f : 0;
@@ -1540,6 +1572,8 @@ static void updateView(const Input *input)
                 if (fabsf(g_play.angle - angle) <= TURN_SNAP)
                     playSetZoom(g_play.zoom, angle);
         s.turning = false;
+        if (s.turned.place != NOTHING)
+            stopTurning();
         if (still)
             return;
         // What the stylus drags stays under it, so then the table still moves.
@@ -1558,7 +1592,10 @@ static void updateView(const Input *input)
         playMoveView(g_play.viewX + x - middleX, g_play.viewY + y - middleY);
         return;
     }
-    if (fabsf(dy) > fabsf(dx)) {
+    if (selectedRotation()) {
+        if (dx != 0)
+            turnSelected(dx / 3);
+    } else if (fabsf(dy) > fabsf(dx)) {
         playSetZoom(g_play.zoom * (1 + dy / 250), g_play.angle);
     } else if (dx != 0) {
         playSetZoom(g_play.zoom, g_play.angle + dx / 3);
@@ -1732,7 +1769,7 @@ static void drawHelp(void)
         {"Drag", "move a card, also to the hand or its tabs"},
         {"Hold and drag", "move the whole stack (or L + drag)"},
         {"Double tap", "flip or turn a card, show a stack, roll a die"},
-        {"Circle Pad", "move the selection or table   L: zoom and turn"},
+        {"Circle Pad", "move the selection or table   L: turn it (or zoom)"},
         {"D-Pad", "select   L + left or right: switch hands"},
         {"A", "draw, take or play the selected card"},
         {"Y", "flip it, or play it face down   L + Y: flip all"},

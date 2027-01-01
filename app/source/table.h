@@ -44,7 +44,7 @@ typedef struct {
 
 // A die, or a counter if it has no sides.
 typedef struct {
-    float x, y;
+    float x, y, rotation; // as the player sees it, however the view is turned
     int16_t sides, value;
     uint8_t color;
     uint8_t rolls;  // counts them
@@ -157,6 +157,7 @@ int tableAddItem(Table *table, int sides, int value, int color, float x, float y
 int tableFindItem(const Table *table, uint32_t id); // its index, or -1
 void tableRemoveItem(Table *table, int item);
 void tableMoveItem(Table *table, int item, float x, float y); // stays inside the mat
+void tableRotateItem(Table *table, int item, float degrees);
 void tableRoll(Table *table, int item);
 void tableSetSides(Table *table, int item, int sides);
 void tableSetValue(Table *table, int item, int value); // goes no further than it can

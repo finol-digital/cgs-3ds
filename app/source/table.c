@@ -672,6 +672,11 @@ void tableMoveItem(Table *table, int item, float x, float y)
     table->items[item].y = place(y, 0, table->layout.matHeight);
 }
 
+void tableRotateItem(Table *table, int item, float degrees)
+{
+    table->items[item].rotation = fmodf(table->items[item].rotation + degrees, 360);
+}
+
 void tableRoll(Table *table, int item)
 {
     table->items[item].rolls++;

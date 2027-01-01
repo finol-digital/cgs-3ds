@@ -37,6 +37,7 @@ public sealed record CtpItem
     public uint Id { get; init; }
     public float X { get; init; }
     public float Y { get; init; }
+    public float Rotation { get; init; }
     public short Sides { get; init; }
     public short Value { get; init; }
     public byte Color { get; init; }
@@ -223,7 +224,7 @@ public sealed class CtpTable
                 w.U8(2).U32(change.Id);
                 break;
             case ItemChange(var item):
-                w.U8(3).U32(item.Id).F32(item.X).F32(item.Y).U16(item.Sides).U16(item.Value).U8(item.Color)
+                w.U8(3).U32(item.Id).F32(item.X).F32(item.Y).F32(item.Rotation % 360).U16(item.Sides).U16(item.Value).U8(item.Color)
                     .U8(item.Rolls).U8(item.Holder);
                 break;
             case ItemGone:
@@ -278,8 +279,8 @@ public sealed class CtpTable
             case 3:
                 return new ItemChange(new CtpItem
                 {
-                    Id = id, X = ReadNumber(r, MaxPosition), Y = ReadNumber(r, MaxPosition), Sides = r.I16(),
-                    Value = r.I16(), Color = r.U8(), Rolls = r.U8(), Holder = r.U8()
+                    Id = id, X = ReadNumber(r, MaxPosition), Y = ReadNumber(r, MaxPosition),
+                    Rotation = ReadNumber(r, 360), Sides = r.I16(), Value = r.I16(), Color = r.U8(), Rolls = r.U8(), Holder = r.U8()
                 });
             case 4:
                 return new ItemGone(id);

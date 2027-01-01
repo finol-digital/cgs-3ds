@@ -20,8 +20,8 @@ public interface ICgsPlayer
     int CreateCard(string card, Vector2 position, float rotation, bool isFacedown);
     int CreateCardInZone(ulong zone, string card, float rotation, bool isFacedown, int index);
     void CreateBoard(string board, Vector2 size, Vector2 position);
-    void CreateDie(Vector2 position, int max, int value, Vector3 color);
-    void CreateCounter(Vector2 position, int value, Vector3 color);
+    void CreateDie(Vector2 position, float rotation, int max, int value, Vector3 color);
+    void CreateCounter(Vector2 position, float rotation, int value, Vector3 color);
     void Shuffle(ulong stack);
     void Insert(ulong stack, int index, string card);
     void RemoveAt(ulong stack, int index);
@@ -349,10 +349,12 @@ public sealed class Mirror
     {
         var index = Table.Items.FindIndex(item => item.Id == thing.Id);
         var old = index < 0 ? new CtpItem { Id = thing.Id } : Table.Items[index];
-        var (position, _, _) = PlaceOf(found);
+        var (position, rotation, _) = PlaceOf(found);
         var now = old;
         if (Vector2.Distance(new Vector2(old.X, old.Y), position) > Near)
             now = now with { X = position.X, Y = position.Y };
+        if (index < 0 || MathF.Abs(MathF.IEEERemainder(old.Rotation - rotation, 360)) > 0.2f)
+            now = now with { Rotation = rotation };
         if (found is DieObject die)
         {
             var sides = Math.Clamp(die.Max.Now, 1, 999);
@@ -640,9 +642,9 @@ public sealed class Mirror
             var position = new Vector2(to.X, -to.Y) * PerInch;
             var color = Colors[Math.Min(to.Color, Colors.Length - 1)];
             if (to.Sides > 0)
-                player.CreateDie(position, to.Sides, to.Value, color);
+                player.CreateDie(position, -to.Rotation, to.Sides, to.Value, color);
             else
-                player.CreateCounter(position, to.Value, color);
+                player.CreateCounter(position, -to.Rotation, to.Value, color);
             return;
         }
 
@@ -662,6 +664,8 @@ public sealed class Mirror
 
         if (from.X != to.X || from.Y != to.Y)
             player.Move(thing.Object, Inside(thing, to.X, to.Y));
+        if (from.Rotation != to.Rotation)
+            player.Turn(thing.Object, -to.Rotation - TurnOf(thing));
         var isDie = thing.Kind == Kind.Die;
         if (isDie && from.Sides != to.Sides)
             player.SetDieMax(thing.Object, to.Sides);

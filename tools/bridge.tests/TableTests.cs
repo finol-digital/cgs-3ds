@@ -67,7 +67,7 @@ public sealed class TableTests
                 table.PutAbove(table.Stacks[index].Id, table.Stacks[random.Next(table.Stacks.Count)].Id);
                 break;
             case 6 when table.Items.Count < CtpTable.MaxItems:
-                table.Items.Add(new CtpItem { Id = ++id, Sides = 6, Value = (short)random.Next(1, 7) });
+                table.Items.Add(new CtpItem { Id = ++id, Rotation = random.Next(-359, 360), Sides = 6, Value = (short)random.Next(1, 7) });
                 break;
             case 7 when table.Items.Count > 0:
                 table.Items.RemoveAt(random.Next(table.Items.Count));

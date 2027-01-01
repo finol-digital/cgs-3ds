@@ -349,6 +349,8 @@ static void testSave(const Pack *pack)
     SaveView view = {1.5f, -2, 0.75f, 90}, restored;
     tableAddItem(&s_table, 6, 3, TABLE_GREEN, 1, 2);
     tableAddItem(&s_table, 0, -7, TABLE_WHITE, 3, 4);
+    tableRotateItem(&s_table, s_table.itemCount - 1, -300);
+    tableRotateItem(&s_table, s_table.itemCount - 1, -100);
     s_table.points = -12;
     s_table.boards = 0x80000001u;
     s_table.decksLoaded = 2;
@@ -366,9 +368,27 @@ static void testSave(const Pack *pack)
     checkTable(&copy);
     CHECK(restored.viewX == 1.5f && restored.viewY == -2 && restored.zoom == 0.75f && restored.angle == 90);
     CHECK(copy.points == -12 && copy.items[copy.itemCount - 2].color == TABLE_GREEN);
+    CHECK(copy.items[copy.itemCount - 2].rotation == 0 && copy.items[copy.itemCount - 1].rotation == -40);
     if (copy.stackCount > 0)
         CHECK(tableDeck(&copy) == copy.stackCount - 1 && strcmp(tableName(&copy, 0), "Élan") == 0);
     CHECK(saveEncode(&copy, &restored, pack, again) == length && memcmp(data, again, length) == 0);
+
+    // Version 2 had no rotations of dice and counters.
+    size_t names = 2, old = length;
+    for (int i = 0; i < TABLE_NAMES; i++)
+        names += 1 + strlen(s_table.names[i]);
+    memcpy(bad, data, length);
+    for (int i = s_table.itemCount - 1; i >= 0; i--) {
+        uint8_t *rotation = bad + length - names - (s_table.itemCount - i) * 17 + 8;
+        memmove(rotation, rotation + 4, bad + old - rotation - 4);
+        old -= 4;
+    }
+    bad[4] = 2;
+    sign(bad, old);
+    tableClear(&copy, &s_zoned, 0);
+    CHECK(saveDecode(&copy, &restored, pack, bad, old) && copy.itemCount == s_table.itemCount);
+    for (int i = 0; i < copy.itemCount; i++)
+        CHECK(copy.items[i].rotation == 0 && copy.items[i].x == s_table.items[i].x && copy.items[i].value == s_table.items[i].value);
 
     // As if the power went out just before the new file was renamed.
     CHECK(rename("table_test.tmp", "table_test.tmp.new") == 0);
@@ -392,7 +412,7 @@ static void testSave(const Pack *pack)
         if (cut > 12 && i % 4)
             sign(bad, cut);
         if (i % 7 == 0)
-            bad[4] = 1; // read it as the old version
+            bad[4] = 1 + rand() % 2; // read it as an old version
         tableClear(&copy, &s_zoned, 0);
         if (saveDecode(&copy, &restored, pack, bad, cut))
             checkTable(&copy);

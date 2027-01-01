@@ -106,12 +106,12 @@ public sealed class MirrorTests
 
         public void CreateBoard(string board, Vector2 size, Vector2 position) => host.Ask("board " + board, () => { });
 
-        public void CreateDie(Vector2 position, int max, int value, Vector3 color) => host.Ask("die",
-            () => host.Add(Prefabs.Die, id, position, 0, new ByteWriter().PackedInt(max), new ByteWriter().PackedInt(value),
+        public void CreateDie(Vector2 position, float rotation, int max, int value, Vector3 color) => host.Ask("die",
+            () => host.Add(Prefabs.Die, id, position, rotation, new ByteWriter().PackedInt(max), new ByteWriter().PackedInt(value),
                 new ByteWriter().Vector(color)));
 
-        public void CreateCounter(Vector2 position, int value, Vector3 color) => host.Ask("counter",
-            () => host.Add(Prefabs.Counter, id, position, 0, new ByteWriter().PackedInt(value), new ByteWriter().Vector(color)));
+        public void CreateCounter(Vector2 position, float rotation, int value, Vector3 color) => host.Ask("counter",
+            () => host.Add(Prefabs.Counter, id, position, rotation, new ByteWriter().PackedInt(value), new ByteWriter().Vector(color)));
 
         public void Shuffle(ulong stack) => host.Ask("shuffle", () =>
         {
@@ -337,6 +337,23 @@ public sealed class MirrorTests
 
         Assert.Equal(1, changes);
         Assert.Equal((6, 1), (Table.Items[0].Value, Table.Items[0].Rolls));
+    }
+
+    [Fact]
+    public void DiceAndCountersTurnBothWays()
+    {
+        Edit(table => table.Items.Add(new CtpItem { Id = 1, Rotation = 30, Sides = 6, Value = 2 }));
+        Edit(table => table.Items.Add(new CtpItem { Id = 2, Value = 3 }));
+        Settle();
+        Edit(table => table.Items[1] = table.Items[1] with { Rotation = -90 });
+        Settle();
+        var die = Assert.Single(_host.World.Objects.OfType<DieObject>());
+        Assert.Equal(-30, die.Rotation.Now, 0.1f);
+        Assert.Equal(90, Assert.Single(_host.World.Objects.OfType<CounterObject>()).Rotation.Now, 0.1f);
+        _host.Set(die.Id, _host.PositionOf(die.Id) + 1, new ByteWriter().Rotation(45));
+        Settle();
+        Assert.Equal(-45, Table.Items[0].Rotation, 0.1f);
+        Assert.Equal(-90, Table.Items[1].Rotation, 0.1f);
     }
 
     [Fact]

@@ -491,8 +491,8 @@ static const Step s_script[] = {
     {.name = "die-value", .keys = KEY_ZR, .text = "8"},
     {.name = "die-more", .keys = KEY_R}, // starts again at 1
     {.name = "die-less", .keys = KEY_L},
-    {.name = "die-sides-button", .x = 221, .y = 10, .text = "6"},
-    {.name = "die-value-button", .x = 142, .y = 10, .text = "5"},
+    {.name = "die-sides-button", .x = 103, .y = 10, .text = "6"},
+    {.name = "die-value-button", .x = 182, .y = 10, .text = "5"},
     {.name = "die-colors", .keys = KEY_Y},
     {.name = "", .keys = KEY_DOWN},
     {.name = "die-red", .keys = KEY_A},
@@ -585,6 +585,9 @@ static const Step s_script[] = {
     {.name = "stack-steered", .circleX = 50, .circleY = 50},
     {.name = "stack-steered-to-edge", .circleX = 150, .circleY = 150},
     {.name = "stack-steered-along-edge", .circleX = -150}, // the view stays
+    {.name = "stack-turned", .circleX = 75, .l = true},
+    {.name = "stack-turned-straight", .circleX = 90, .l = true},
+    {.name = "stack-turned-back", .circleX = -169, .l = true},
     {.name = "", .keys = KEY_B},
     {.name = "buttons-draw-x", .keys = KEY_B},
     {.name = "", .keys = KEY_B},
@@ -605,6 +608,7 @@ static const Step s_script[] = {
     {.name = "", .x = 230, .y = 129},
     {.name = "item-counter-value", .keys = KEY_A, .text = "-120"},
     {.name = "item-counter-less", .keys = KEY_L},
+    {.name = "item-counter-turned", .circleX = -60, .circleY = 100, .l = true}, // takes nothing
     {.name = "item-counter-value-button", .x = 127, .y = 10, .text = "9999"},
     {.name = "item-counter-colors", .keys = KEY_Y},
     {.name = "", .keys = KEY_B},
@@ -612,6 +616,9 @@ static const Step s_script[] = {
     {.name = "", .keys = KEY_START},
     {.name = "", .x = 90, .y = 129},
     {.name = "item-die-rolled", .keys = KEY_A},
+    {.name = "item-die-turned", .circleX = 60, .l = true},
+    {.name = "", .keys = KEY_ZL, .text = "20"},
+    {.name = "item-die-turned-more", .circleX = 109, .l = true}, // nearly straight, so it gets that
     {.name = "item-die-deleted", .keys = KEY_X},
     {.name = "", .keys = KEY_START},
     {.name = "item-help", .x = 90, .y = 216},

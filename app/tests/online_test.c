@@ -123,6 +123,7 @@ static void act(Player *player)
         else
             tableSetValue(table, item, table->items[item].value + 1);
         tableMoveItem(table, below(table->itemCount), to.x, to.y);
+        tableRotateItem(table, below(table->itemCount), below(700) - 350);
         if (below(20) == 0)
             tableRemoveItem(table, item);
         return;

@@ -8,7 +8,7 @@
 
 #define SAVE_HANDS 6 // that a saved table can have; there used to be more
 #define SAVE_MAX_SIZE \
-    (128 + TABLE_MAX_CARDS * (7 + 18 + 2) + TABLE_MAX_ITEMS * 13 + SAVE_HANDS * 2 + TABLE_NAMES * (TABLE_NAME + 1))
+    (128 + TABLE_MAX_CARDS * (7 + 18 + 2) + TABLE_MAX_ITEMS * 17 + SAVE_HANDS * 2 + TABLE_NAMES * (TABLE_NAME + 1))
 
 // What there is to save besides the table.
 typedef struct {

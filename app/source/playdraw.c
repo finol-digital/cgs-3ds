@@ -193,27 +193,23 @@ static void drawNames(void)
     }
 }
 
-static void drawItem(int index)
+// A die or counter around the middle of the view
+static void drawItemHere(const TableItem *item, bool selected)
 {
     const u32 colors[TABLE_COLORS] = {COLOR(0xFA, 0xFA, 0xFA), COLOR(0xC6, 0x28, 0x28), COLOR(0x2E, 0x7D, 0x32),
                                              COLOR(0x15, 0x65, 0xC0), COLOR(0x75, 0x75, 0x75)};
-    const TableItem *item = &table->items[index];
-    bool selected = playSelectedItem() == index;
-    float x, y, size = playItemSize(), half = roundf(size / 2);
-    playItemOnScreen(item, &x, &y);
-    x = floorf(x);
-    y = floorf(y);
+    float size = playItemSize(), half = roundf(size / 2);
     int value = item->value;
     if (item->sides && playIsRolling(item->id))
         value = 1 + (g_play.rollFrames / 4 * 7 + item->value) % item->sides;
     u32 border = selected ? CLR_PLAYABLE : CLR_EDGE, color = colors[item->color];
     u32 ink = item->color == TABLE_WHITE ? COLOR(0, 0, 0) : CLR_TEXT;
     if (item->sides) {
-        C2D_DrawRectSolid(x - half, y - half, 0.5f, 2 * half, 2 * half, border);
-        C2D_DrawRectSolid(x - half + 2, y - half + 2, 0.5f, 2 * half - 4, 2 * half - 4, color);
+        C2D_DrawRectSolid(-half, -half, 0.5f, 2 * half, 2 * half, border);
+        C2D_DrawRectSolid(2 - half, 2 - half, 0.5f, 2 * half - 4, 2 * half - 4, color);
     } else {
-        C2D_DrawCircleSolid(x, y, 0.5f, half + 1, border);
-        C2D_DrawCircleSolid(x, y, 0.5f, half - 1, color);
+        C2D_DrawCircleSolid(0, 0, 0.5f, half + 1, border);
+        C2D_DrawCircleSolid(0, 0, 0.5f, half - 1, color);
     }
 
     if (item->sides == 6) {
@@ -221,23 +217,36 @@ static void drawItem(int index)
         static const u16 pips[] = {0x010, 0x101, 0x111, 0x145, 0x155, 0x16D};
         for (int i = 0; i < 9; i++)
             if (pips[value - 1] >> i & 1)
-                C2D_DrawCircleSolid(x + (i % 3 - 1) * size * 0.23f, y + (i / 3 - 1) * size * 0.23f, 0.5f, size * 0.09f, ink);
+                C2D_DrawCircleSolid((i % 3 - 1) * size * 0.23f, (i / 3 - 1) * size * 0.23f, 0.5f, size * 0.09f, ink);
         return;
     }
     if (!item->sides && value == 0) {
         // Just a marker
-        C2D_DrawCircleSolid(x, y, 0.5f, half * 0.55f, ink);
-        C2D_DrawCircleSolid(x, y, 0.5f, half * 0.35f, color);
+        C2D_DrawCircleSolid(0, 0, 0.5f, half * 0.55f, ink);
+        C2D_DrawCircleSolid(0, 0, 0.5f, half * 0.35f, color);
         return;
     }
     char text[8];
     snprintf(text, sizeof text, "%d", value);
     float letters = (strlen(text) > 3 ? 0.4f : 0.55f) * size / 30;
-    drawTextCentered(text, x, item->sides ? y - 4 * size / 30 : y, letters, ink);
+    drawTextCentered(text, 0, item->sides ? -4 * size / 30 : 0, letters, ink);
     if (item->sides) {
         snprintf(text, sizeof text, "d%d", item->sides);
-        drawTextCentered(text, x, y + 8 * size / 30, 0.35f * size / 30, ink);
+        drawTextCentered(text, 0, 8 * size / 30, 0.35f * size / 30, ink);
     }
+}
+
+static void drawItem(int index)
+{
+    const TableItem *item = &table->items[index];
+    float x, y;
+    C3D_Mtx view;
+    playItemOnScreen(item, &x, &y);
+    C2D_ViewSave(&view);
+    C2D_ViewTranslate(floorf(x), floorf(y));
+    C2D_ViewRotateDegrees(item->rotation);
+    drawItemHere(item, playSelectedItem() == index);
+    C2D_ViewRestore(&view);
 }
 
 // --- Rows of cards ---
@@ -455,8 +464,8 @@ static void drawItemClose(const TableItem *item)
     drawText(text, 20, 28, 0.7f, CLR_TEXT, 0);
     snprintf(text, sizeof text, "%d", item->value);
     drawTextCentered(rolling ? "..." : text, TOP_W / 2, 114, 2.6f, CLR_TEXT);
-    drawText(item->sides ? "A or double tap: roll   L / R: count\nZL: sides   ZR: value   Y: color   X: delete\nB: deselect   START: menu"
-                         : "L / R: count   A: value\nY: color   X: delete\nB: deselect   START: menu",
+    drawText(item->sides ? "A or double tap: roll   L / R: count\nZL: sides   ZR: value   Y: color   X: delete\nL + Circle Pad: turn   B: deselect   START: menu"
+                         : "A: value   L / R: count\nY: color   X: delete\nL + Circle Pad: turn   B: deselect   START: menu",
              20, 184, 0.5f, CLR_DIM, 0);
 }
 

@@ -246,7 +246,7 @@ static unsigned differences(const Table *a, int indexA, const Table *b, int inde
 
 static bool sameItem(const TableItem *a, const TableItem *b)
 {
-    return a->x == b->x && a->y == b->y && a->sides == b->sides && a->value == b->value && a->color == b->color &&
+    return a->x == b->x && a->y == b->y && a->rotation == b->rotation && a->sides == b->sides && a->value == b->value && a->color == b->color &&
            a->rolls == b->rolls && a->holder == b->holder;
 }
 
@@ -375,6 +375,7 @@ int ctpDiff(const Table *from, const Table *to, CtpWriter *w, const Pack *pack, 
         ctpPut(w, item->id, 4);
         ctpPutFloat(w, item->x);
         ctpPutFloat(w, item->y);
+        ctpPutFloat(w, fmodf(item->rotation, 360));
         ctpPut(w, item->sides, 2);
         ctpPut(w, item->value, 2);
         ctpPut(w, item->color, 1);
@@ -426,6 +427,7 @@ static void getItem(CtpReader *r, TableItem *item)
 {
     item->x = ctpGetFloat(r, MAX_POSITION);
     item->y = ctpGetFloat(r, MAX_POSITION);
+    item->rotation = ctpGetFloat(r, 360);
     item->sides = getInt(r, 2, 0, TABLE_MAX_SIDES);
     item->value = item->sides ? getInt(r, 2, 1, item->sides) : getInt(r, 2, TABLE_MIN_COUNTER, TABLE_MAX_COUNTER);
     item->color = getInt(r, 1, 0, TABLE_COLORS - 1);

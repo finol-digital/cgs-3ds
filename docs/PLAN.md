@@ -97,7 +97,7 @@ CTP is a small, documented, host-authoritative protocol for a shared table.
 It is written down as a spec with test vectors so C (3DS), C# (Unity CGS, XR)
 and JavaScript (web) implementations stay compatible.
 
-Version 1 is specified in [protocol/README.md](../protocol/README.md), and the 3DS app plays with it over LAN. What follows is
+It is specified in [protocol/README.md](../protocol/README.md), and the 3DS app plays with it over LAN. What follows is
 the plan it came from; where they differ, the specification counts.
 
 - **Model:** the host holds the authoritative table state (game id and version,

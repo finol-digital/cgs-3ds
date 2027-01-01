@@ -136,11 +136,11 @@ public sealed class CgsClient : ICgsPlayer, IGameEvents, IDisposable
     public void CreateBoard(string board, Vector2 size, Vector2 position) =>
         Ask(Method.CreateBoard, new ByteWriter().Text(board).Vector(size).Vector(position));
 
-    public void CreateDie(Vector2 position, int max, int value, Vector3 color) =>
-        Ask(Method.CreateDie, new ByteWriter().Vector(position).Rotation(0).PackedInt(max).PackedInt(value).Vector(color));
+    public void CreateDie(Vector2 position, float rotation, int max, int value, Vector3 color) =>
+        Ask(Method.CreateDie, new ByteWriter().Vector(position).Rotation(rotation).PackedInt(max).PackedInt(value).Vector(color));
 
-    public void CreateCounter(Vector2 position, int value, Vector3 color) =>
-        Ask(Method.CreateCounter, new ByteWriter().Vector(position).Rotation(0).PackedInt(value).Vector(color));
+    public void CreateCounter(Vector2 position, float rotation, int value, Vector3 color) =>
+        Ask(Method.CreateCounter, new ByteWriter().Vector(position).Rotation(rotation).PackedInt(value).Vector(color));
 
     public void Shuffle(ulong stack) => Ask(Method.Shuffle, new ByteWriter().U64(stack));
 

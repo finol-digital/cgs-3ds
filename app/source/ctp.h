@@ -7,7 +7,7 @@
 
 #include "table.h"
 
-#define CTP_VERSION 1
+#define CTP_VERSION 2
 #define CTP_PORT 17777 // TCP for games, UDP to find them
 #define CTP_PLAYERS 10
 #define CTP_HEADER 4            // bytes: the type, and the length of what follows

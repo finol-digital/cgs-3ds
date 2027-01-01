@@ -22,7 +22,7 @@ public interface IGameHost
 public sealed class Session : IDisposable
 {
     public const int DefaultPort = 17777;
-    private const int Version = 1, MostPlayers = 10, MaxFrame = 128 << 10;
+    private const int Version = 2, MostPlayers = 10, MaxFrame = 128 << 10;
     private const double Silence = 120, PullInterval = 0.04, ReadyTime = 12;
     private const string HandName = "Hand", NameBefore = "Nintendo 3DS";
     private const int MaxHand = 4000; // letters, as CGS has room for them

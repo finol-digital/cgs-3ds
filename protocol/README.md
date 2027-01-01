@@ -1,4 +1,4 @@
-# CGS Table Protocol (CTP), version 1
+# CGS Table Protocol (CTP), version 2
 
 How the players of a multiplayer game share a card table. The 3DS app (`app/source/ctp.c`, `link.c`, `server.c` and
 `client.c`, all standard C with BSD sockets) is the reference; `app/tests/online_test.c` tests it on a PC. Nothing in the
@@ -61,11 +61,12 @@ player draws from, or 0.
 ## The table
 
 - Positions are in inches from the middle of the play mat to the **center** of a thing; x grows to the right and y
-  **downwards**. Rotations are clockwise degrees. Unity has y growing upwards and rotations counterclockwise.
+  **downwards**. Rotations are clockwise degrees, at most 360 either way. Unity has y growing upwards and rotations counterclockwise.
 - A single card is a stack of one. A stack without cards does not exist. Stacks lie in an order, from the bottommost up.
 - Stacks, dice and counters have ids that are never used again. Players make them up, from the first id of WELCOME on; its
   upper 12 bits are different for each connection, and the lower 20 count.
 - `holder` is the seat of the player who is moving something at the moment, or 0. Nobody else can change it meanwhile.
+- The 3DS app does not turn dice and counters along with the view, so that they stay readable.
 - `shuffles` and `rolls` count how often that was done, so that others can show it. They wrap around.
 
 ### Changes
@@ -76,7 +77,7 @@ Any number of these, until the frame ends:
 |---|---|
 | 1 stack | `u32` id, `u8` parts, and then these parts, in this order |
 | 2 stack gone | `u32` id |
-| 3 die or counter | `u32` id, `f32` x, `f32` y, `i16` sides (0 is a counter), `i16` value, `u8` color, `u8` rolls, `u8` holder |
+| 3 die or counter | `u32` id, `f32` x, `f32` y, `f32` rotation, `i16` sides (0 is a counter), `i16` value, `u8` color, `u8` rolls, `u8` holder |
 | 4 die or counter gone | `u32` id |
 | 5 boards | `u32` bits of the game's boards (`gameBoardCards`) to put on the table, besides those there |
 
@@ -121,6 +122,11 @@ A player who leaves takes the cards of the hand along. What they were moving is 
 
 By UDP on port 17777. A player who looks for games broadcasts `CTP?` and a `u8` with the version. Hosts answer the sender with
 `CTP!`, `u8` version, `u16` TCP port, `u8` players, `u8` most players, `str` id and `str` name of the game, and `str` name of the host.
+
+## Versions
+
+- 2: Dice and counters have a rotation.
+- 1: The first one. Both sides need the same version.
 
 ## Example
 
