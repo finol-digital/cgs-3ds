@@ -20,6 +20,7 @@
 #define HOLD_FRAMES 30 // half a second, as in CGS
 #define SAVE_FRAMES 90 // without input, before saving
 #define TURN_SNAP 6    // degrees
+#define SHOULDERS (KEY_L | KEY_R)
 #define REST_FRAMES 10 // that the Circle Pad is let go before what it moved is put down
 #define CPAD_KEYS (KEY_CPAD_LEFT | KEY_CPAD_RIGHT | KEY_CPAD_UP | KEY_CPAD_DOWN)
 
@@ -78,7 +79,7 @@ static struct {
     float steerX, steerY; // where what it moves is on the table
     int restFrames;
 
-    bool tapsL; // L is held and has not been used together with anything else
+    u32 tapping; // L or R, if it is held and has not been used together with anything else
 } s;
 
 #define table (&g_play.table)
@@ -1238,25 +1239,37 @@ static void pressUnselected(const Input *input)
         perform(DECKS);
     else if (input->down & KEY_Y)
         perform(SEARCH);
-    else if (input->down & KEY_R)
-        perform(POINTS_UP);
     else if (input->down & KEY_ZL)
         tapTab(0);
     else if (input->down & KEY_ZR)
         tapTab(table->handCount > 1 ? 1 : TAB_ADD);
 }
 
-// L takes a point, or one from the selected die or counter, when it is let go, as holding it changes what other controls do.
-static void updateL(const Input *input)
+static void tapShoulder(bool right)
 {
-    bool others = (input->held & ~KEY_L) || abs(input->circle.dx) > 20 || abs(input->circle.dy) > 20;
-    if (s.dialog || others || (g_play.selected.place != NOTHING && playSelectedItem() < 0))
-        s.tapsL = false;
-    else if (input->down & KEY_L)
-        s.tapsL = true;
-    else if (s.tapsL && !(input->held & KEY_L)) {
-        s.tapsL = false;
-        perform(playSelectedItem() >= 0 ? MINUS : POINTS_DOWN);
+    int stack = playSelectedStack();
+    if (playSelectedItem() >= 0)
+        perform(right ? PLUS : MINUS);
+    else if (g_play.selected.place == NOTHING)
+        perform(right ? POINTS_UP : POINTS_DOWN);
+    else if (right && stack >= 0)
+        perform(table->stacks[stack].count > 1 ? SHUFFLE : g_play.game->action == ACTION_TAP ? TAP : ROTATE);
+}
+
+// L and R do what they do when they are let go, as holding them changes what other controls do.
+static void updateShoulders(const Input *input)
+{
+    u32 held = input->held & SHOULDERS;
+    bool others = (input->held & ~SHOULDERS) || held == SHOULDERS || abs(input->circle.dx) > 20 ||
+                  abs(input->circle.dy) > 20;
+    if (s.dialog || others) {
+        s.tapping = 0;
+    } else if (input->down & SHOULDERS) {
+        s.tapping = held;
+    } else if (s.tapping && !held) {
+        bool right = s.tapping == KEY_R;
+        s.tapping = 0;
+        tapShoulder(right);
     }
 }
 
@@ -1269,8 +1282,6 @@ static void pressItem(const Input *input)
         perform(DELETE);
     else if (input->down & KEY_Y)
         perform(COLOR);
-    else if (input->down & KEY_R)
-        perform(PLUS);
     else if (die && (input->down & KEY_ZL))
         perform(SIDES);
     else if (die && (input->down & KEY_ZR))
@@ -1295,8 +1306,6 @@ static void pressButtons(const Input *input)
         perform(g_play.selected.place == HAND ? PLAY : DRAW);
     else if (input->down & KEY_Y)
         perform(g_play.selected.place == HAND ? PLAY_DOWN : many && (input->held & KEY_L) ? FLIP_ALL : FLIP);
-    else if ((input->down & KEY_R) && stack >= 0)
-        perform(many ? SHUFFLE : g_play.game->action == ACTION_TAP ? TAP : ROTATE);
 }
 
 static void answer(bool yes)
@@ -1554,19 +1563,19 @@ static void stopTurning(void)
     s.turned = (Selection){NOTHING, 0};
 }
 
-// The Circle Pad moves what is selected on the table, or else the view. With L, it turns what is selected, or else
-// zooms and turns the view.
+// The Circle Pad moves what is selected on the table, or else the view. With L or R, it turns what is selected, or
+// else zooms and turns the view.
 static void updateView(const Input *input)
 {
     float dx = abs(input->circle.dx) > 20 ? input->circle.dx / 25.0f : 0;
     float dy = abs(input->circle.dy) > 20 ? input->circle.dy / 25.0f : 0;
     bool still = dx == 0 && dy == 0;
     // Anything else that is pressed acts on what is selected, so put it down first.
-    bool pressed = (input->held & (KEY_L | KEY_TOUCH)) || (input->down & ~CPAD_KEYS);
+    bool pressed = (input->held & (SHOULDERS | KEY_TOUCH)) || (input->down & ~CPAD_KEYS);
     s.restFrames = still ? s.restFrames + 1 : 0;
     if (isSteering() && (pressed || s.restFrames >= REST_FRAMES))
         stopSteering();
-    if (!(input->held & KEY_L)) {
+    if (!(input->held & SHOULDERS)) {
         if (s.turning) // straight, if it nearly is
             for (int angle = -180; angle <= 180; angle += 90)
                 if (fabsf(g_play.angle - angle) <= TURN_SNAP)
@@ -1631,7 +1640,7 @@ static void checkSelection(void)
         g_play.viewing = 0;
     if (playIsThere(g_play.selected))
         return;
-    s.tapsL = false; // it was for what is gone
+    s.tapping = 0; // it was for what is gone
     if (g_play.selected.place == HAND)
         playSelectHand(g_play.selected.index);
     else if (g_play.selected.place == VIEWED && g_play.viewing)
@@ -1699,7 +1708,7 @@ bool playUpdate(const Input *input)
     if (s.idleFrames == SAVE_FRAMES)
         save();
 
-    updateL(input);
+    updateShoulders(input);
     if (s.dialog) {
         updateDialog(input);
         return !s.leaving;
@@ -1769,7 +1778,7 @@ static void drawHelp(void)
         {"Drag", "move a card, also to the hand or its tabs"},
         {"Hold and drag", "move the whole stack (or L + drag)"},
         {"Double tap", "flip or turn a card, show a stack, roll a die"},
-        {"Circle Pad", "move the selection or table   L: turn it (or zoom)"},
+        {"Circle Pad", "move the selection or table   L / R: turn (or zoom)"},
         {"D-Pad", "select   L + left or right: switch hands"},
         {"A", "draw, take or play the selected card"},
         {"Y", "flip it, or play it face down   L + Y: flip all"},

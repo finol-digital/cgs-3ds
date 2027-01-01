@@ -464,8 +464,8 @@ static void drawItemClose(const TableItem *item)
     drawText(text, 20, 28, 0.7f, CLR_TEXT, 0);
     snprintf(text, sizeof text, "%d", item->value);
     drawTextCentered(rolling ? "..." : text, TOP_W / 2, 114, 2.6f, CLR_TEXT);
-    drawText(item->sides ? "A or double tap: roll   L / R: count\nZL: sides   ZR: value   Y: color   X: delete\nL + Circle Pad: turn   B: deselect   START: menu"
-                         : "A: value   L / R: count\nY: color   X: delete\nL + Circle Pad: turn   B: deselect   START: menu",
+    drawText(item->sides ? "A or double tap: roll   L / R: count\nZL: sides   ZR: value   Y: color   X: delete\nL / R + Circle Pad: turn   B: deselect   START: menu"
+                         : "A: value   L / R: count\nY: color   X: delete\nL / R + Circle Pad: turn   B: deselect   START: menu",
              20, 184, 0.5f, CLR_DIM, 0);
 }
 

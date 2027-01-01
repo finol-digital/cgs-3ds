@@ -197,7 +197,7 @@ current hand. The top screen shows the selected card and what the buttons do. **
   to a hand, zone or stack, save a stack as a deck, or delete. Buttons in the bar have the most common ones.
 - **Circle Pad** moves the card, stack, die or counter that is selected on the table, and the view follows only when it
   reaches an edge. Let go to put it down, as if it was dragged there. With nothing selected on the table, it moves the
-  view, as dragging an empty place does. Hold **L** and use the Circle Pad (left and
+  view, as dragging an empty place does. Hold **L** or **R** and use the Circle Pad (left and
   right) to turn what is selected on the table. With nothing selected there, that turns the view, and up and down zoom.
 - Tap a hand's tab to switch to it, or the current one to hide the hand. **+** adds a second hand. Cards can
   be dropped on tabs.
@@ -206,13 +206,13 @@ current hand. The top screen shows the selected card and what the buttons do. **
 - Cards dropped into a row or column of the game (`gamePlayZones`) line up there. Tap a dice zone to roll the dice in
   it; it shows their sum. Shaking the console rolls all dice if you turn that on in the play settings.
 - Dice and counters have a color and a value you can set. With one selected, **R** adds one to it and **L** takes one (when you
-  let go of it), **Y** changes the color and **X** deletes it. **A** rolls a die, or sets the value of a counter. **ZL** sets
+  let go of them), **Y** changes the color and **X** deletes it. **A** rolls a die, or sets the value of a counter. **ZL** sets
   the number of sides of a die, and **ZR** its value. The bar has buttons for the same, with the value between **-** and **+**;
   tap it to enter another. A counter dropped on another one is added to it.
 - With nothing selected, the bar has your points (tap the number to enter them), **Cards**, which puts the cards you
   find on the table, and **Decks**, which adds another deck.
-- With nothing selected, **A** is Draw 1, **B** Draw X, **X** Decks and **Y** Cards. **R** adds a point, and **L** takes one
-  when you let go of it without having used it for something else. **ZL** and **ZR** (New 3DS and 2DS XL only) tap the
+- With nothing selected, **A** is Draw 1, **B** Draw X, **X** Decks and **Y** Cards. **R** adds a point, and **L** takes one,
+  when you let go of them without having used them for something else. **ZL** and **ZR** (New 3DS and 2DS XL only) tap the
   tabs of the first and second hand. **ZR** adds the second hand if there is only one.
 - **B** deselects what is selected, and closes the view of a stack. **START** opens the menu, which has the rest, such as
   the play settings, restarting, and leaving.

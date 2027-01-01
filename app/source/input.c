@@ -119,7 +119,7 @@ typedef struct {
     s16 x, y, dragX, dragY; // touch, if x > 0
     s16 circleY;
     s16 circleX;
-    bool shake, l; // L is held throughout, for the Circle Pad
+    bool shake, l, r; // L or R is held throughout, for the Circle Pad
     const char *text; // typed if this step opens the keyboard
     bool hold; // take the screenshot before the touch ends
     u16 wait;  // more frames before the screenshot, for downloads
@@ -586,7 +586,7 @@ static const Step s_script[] = {
     {.name = "stack-steered-to-edge", .circleX = 150, .circleY = 150},
     {.name = "stack-steered-along-edge", .circleX = -150}, // the view stays
     {.name = "stack-turned", .circleX = 75, .l = true},
-    {.name = "stack-turned-straight", .circleX = 90, .l = true},
+    {.name = "stack-turned-straight", .circleX = 90, .r = true},
     {.name = "stack-turned-back", .circleX = -169, .l = true},
     {.name = "", .keys = KEY_B},
     {.name = "buttons-draw-x", .keys = KEY_B},
@@ -594,6 +594,7 @@ static const Step s_script[] = {
     {.name = "buttons-draw-1", .keys = KEY_A},
     {.name = "buttons-point-more", .keys = KEY_R},
     {.name = "buttons-zoomed", .keys = KEY_L, .circleY = 60, .l = true}, // takes no point
+    {.name = "buttons-zoomed-back", .keys = KEY_R, .circleY = -60, .r = true}, // adds no point
     {.name = "", .keys = KEY_L},
     {.name = "buttons-points-less", .keys = KEY_L},
     {.name = "buttons-hand-hidden", .keys = KEY_ZL},
@@ -616,7 +617,7 @@ static const Step s_script[] = {
     {.name = "", .keys = KEY_START},
     {.name = "", .x = 90, .y = 129},
     {.name = "item-die-rolled", .keys = KEY_A},
-    {.name = "item-die-turned", .circleX = 60, .l = true},
+    {.name = "item-die-turned", .circleX = 60, .r = true},
     {.name = "", .keys = KEY_ZL, .text = "20"},
     {.name = "item-die-turned-more", .circleX = 109, .l = true}, // nearly straight, so it gets that
     {.name = "item-die-deleted", .keys = KEY_X},
@@ -647,6 +648,8 @@ void inputRead(Input *input)
     }
     if (step->l && s_stepFrame < 40)
         input->held |= KEY_L;
+    if (step->r && s_stepFrame < 40)
+        input->held |= KEY_R;
     if (s_stepFrame < 40)
         input->circle.dy = step->circleY, input->circle.dx = step->circleX;
 }
