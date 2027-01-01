@@ -1254,10 +1254,8 @@ static void pressUnselected(const Input *input)
         perform(POINTS_UP);
     else if (input->down & KEY_ZL)
         tapTab(0);
-    else if ((input->down & KEY_ZR) && table->handCount > 1)
-        tapTab(1);
     else if (input->down & KEY_ZR)
-        NOTICE("There is no second hand");
+        tapTab(table->handCount > 1 ? 1 : TAB_ADD);
 }
 
 // L takes a point when it is let go, as holding it changes what other controls do.

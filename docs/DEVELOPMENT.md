@@ -210,7 +210,7 @@ current hand. The top screen shows the selected card and what the buttons do. **
   find on the table, and **Decks**, which adds another deck.
 - With nothing selected, **A** is Draw 1, **B** Draw X, **X** Decks and **Y** Cards. **R** adds a point, and **L** takes one
   when you let go of it without having used it for something else. **ZL** and **ZR** (New 3DS and 2DS XL only) tap the
-  tabs of the first and second hand.
+  tabs of the first and second hand. **ZR** adds the second hand if there is only one.
 - **B** deselects what is selected, and closes the view of a stack. **START** opens the menu, which has the rest, such as
   the play settings, restarting, and leaving.
 

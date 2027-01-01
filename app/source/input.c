@@ -593,9 +593,8 @@ static const Step s_script[] = {
     {.name = "buttons-zoomed", .keys = KEY_L, .circleY = 60, .l = true}, // takes no point
     {.name = "", .keys = KEY_L},
     {.name = "buttons-points-less", .keys = KEY_L},
-    {.name = "buttons-no-second-hand", .keys = KEY_ZR},
     {.name = "buttons-hand-hidden", .keys = KEY_ZL},
-    {.name = "", .x = 88, .y = 230}, // adds a hand
+    {.name = "buttons-hand-added", .keys = KEY_ZR},
     {.name = "buttons-hand-1", .keys = KEY_ZL},
     {.name = "buttons-hand-2", .keys = KEY_ZR},
     {.name = "buttons-cards", .keys = KEY_Y},
