@@ -13,6 +13,7 @@
 #define CLR_MAT COLOR(0x2D, 0x34, 0x3E)
 #define CLR_MAT_BORDER COLOR(0xD6, 0x7D, 0x3E)
 #define MAT_CELLS 73 // half a cell on each side is border
+#define CLR_PLAYABLE COLOR(0x05, 0x80, 0x66) // what is selected, as in CGS
 #define CLR_EDGE COLOR(0x20, 0x20, 0x20)
 #define HAND_IMAGES 40 // leaves half of the loaded images for the table
 #define PRELOAD_IMAGES 16
@@ -159,7 +160,7 @@ static void drawStack(int index, bool selected)
         drawRotatedRect(x + i * 2, y + i * 2, width, height, rotation,
                         i == 1 ? COLOR(0xD0, 0xD0, 0xD0) : COLOR(0x90, 0x90, 0x90));
     drawRotatedRect(x, y, width + (selected ? 6 : 2), height + (selected ? 6 : 2), rotation,
-                    selected ? CLR_SELECTED : CLR_EDGE);
+                    !selected ? CLR_EDGE : g_play.dragging ? CLR_SELECTED : CLR_PLAYABLE); // or where it would be dropped
     if (!drawImageRotated(top->faceUp ? frontOf(top) : backOf(top), IMAGE_THUMB, x, y, width, height, rotation))
         drawRotatedRect(x, y, width, height, rotation, CLR_BLANK);
     if (stack->count > 1)
@@ -205,7 +206,7 @@ static void drawItem(int index)
     int value = item->value;
     if (item->sides && playIsRolling(item->id))
         value = 1 + (g_play.rollFrames / 4 * 7 + item->value) % item->sides;
-    u32 border = selected ? CLR_SELECTED : CLR_EDGE, color = colors[item->color];
+    u32 border = selected ? CLR_PLAYABLE : CLR_EDGE, color = colors[item->color];
     u32 ink = item->color == TABLE_WHITE ? COLOR(0, 0, 0) : CLR_TEXT;
     if (item->sides) {
         C2D_DrawRectSolid(x - half, y - half, 0.5f, 2 * half, 2 * half, border);
@@ -246,7 +247,7 @@ static void drawRowCard(const TableCard *card, float x, float y, bool selected, 
     float border = selected ? 2 : 1, width = g_play.handW, height = g_play.handH;
     x = floorf(x);
     C2D_DrawRectSolid(x - border, y - border, 0.5f, width + 2 * border, height + 2 * border,
-                      selected ? CLR_SELECTED : CLR_EDGE);
+                      selected ? CLR_PLAYABLE : CLR_EDGE);
     if (!load || !drawImage(frontOf(card), IMAGE_THUMB, x, y, width, height))
         C2D_DrawRectSolid(x, y, 0.5f, width, height, CLR_BLANK);
 }
