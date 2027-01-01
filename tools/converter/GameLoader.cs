@@ -109,7 +109,8 @@ public sealed class GameLoader
         foreach (var (token, row) in ReadObjects("AllCards.json", _game.CardDataIdentifier, required: true))
         {
             var id = Text(token[_game.CardIdIdentifier]);
-            if (_game.CardIdStop.Length > 0 && id.IndexOf(_game.CardIdStop, StringComparison.Ordinal) is > 0 and var stop)
+            // As in CGS, only the first character counts.
+            if (_game.CardIdStop.Length > 0 && id.IndexOf(_game.CardIdStop[0]) is > 0 and var stop)
                 id = id[..stop];
             if (id.Length == 0)
                 throw new ConversionException($"AllCards.json: card {row + 1} has no \"{_game.CardIdIdentifier}\"");
@@ -127,17 +128,17 @@ public sealed class GameLoader
             var properties = _properties.Read(token);
             var image = FindImage($"sets/{setCode}/{id}", _game.CardImageFileType, $"card {id}");
 
-            // A card listing several backs is one card per back: "<id>" for the default back, which
-            // is listed as "", and "<id>.<back>" for the others.
-            foreach (var back in token["backs"] is JArray { Count: > 0 } list ? list.Select(Text).Distinct() : [""])
+            // A card listing several backs is one card per back: "<id>" for the first one, and "<id>.<back>"
+            // for the others. As in CGS, the default back, which is listed as "", counts only if it is the first.
+            var backs = token["backs"] is { } listed
+                ? (listed as JArray)?.Select(Text).ToList() ?? []
+                : [Text(token["backFaceId"])];
+            foreach (var unknown in backs.Where(back => back.Length > 0 && !backIds.Contains(back)).Distinct())
+                _warnings.Add($"card {id}: unknown card back {unknown} was skipped");
+            var first = backs.Count > 0 ? backs[0] : "";
+            var others = backs.Skip(1).Where(backIds.Contains).Distinct().Select(back => (Id: $"{id}.{back}", Back: back));
+            foreach (var (cardId, back) in others.Prepend((Id: id, Back: backIds.Contains(first) ? first : "")))
             {
-                if (back.Length > 0 && !backIds.Contains(back))
-                {
-                    _warnings.Add($"card {id}: unknown card back {back} was skipped");
-                    continue;
-                }
-
-                var cardId = back.Length > 0 ? $"{id}.{back}" : id;
                 if (!ids.Add(cardId))
                 {
                     _warnings.Add($"card {cardId}: duplicate id was skipped");

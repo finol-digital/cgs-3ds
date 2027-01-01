@@ -82,6 +82,41 @@ public sealed class ConverterTests : IDisposable
         Assert.Equal([4u, 3, 2, 1, 1, 0], pack.Cards.Select(card => card.Order));
     }
 
+    [Theory]
+    [InlineData("""["ALT", ""]""", "p:ALT")]
+    [InlineData("""["ALT", "ALT"]""", "p:ALT p.ALT:ALT")]
+    [InlineData("""["", "ALT", ""]""", "p: p.ALT:ALT")]
+    [InlineData("[]", "p:")]
+    public void TheFirstBackBelongsToTheCardItself(string backs, string expected)
+    {
+        Write("AllCards.json", Cards.Replace("""["", "ALT"]""", backs));
+        var cards = GameLoader.Load(_folder).Cards.Where(card => card.Card.Name == "Pokémon é");
+        Assert.Equal(expected, string.Join(' ', cards.Select(card => $"{card.Card.Id}:{card.BackId}")));
+    }
+
+    [Fact]
+    public void CardWithAnotherFirstBackIsFoundByItsName()
+    {
+        Write("AllCards.json", Cards.Replace("""["", "ALT"]""", """["ALT"]"""));
+        Write("decks/Starter.txt", "2 Pokémon é\n");
+        Assert.Equal([("p", 2u)], Convert().Decks["Starter"].Select(entry => (entry.Card.Id, entry.Count)));
+    }
+
+    [Fact]
+    public void OldNameForTheBackIsRead()
+    {
+        Write("AllCards.json", Cards.Replace("\"backs\": [\"\", \"ALT\"]", "\"backFaceId\": \"ALT\""));
+        Assert.Equal("ALT", GameLoader.Load(_folder).Cards.Single(card => card.Card.Id == "p").BackId);
+    }
+
+    [Fact]
+    public void IdsEndAtTheFirstCharacterOfCardIdStop()
+    {
+        Write("cgs.json", Definition.Replace("\"deckFileTxtId\"", "\"cardIdStop\": \"--\", \"deckFileTxtId\""));
+        Write("AllCards.json", Cards.Replace("\"id\": \"z\"", "\"id\": \"z-y--x\""));
+        Assert.Contains(GameLoader.Load(_folder).Cards, card => card.Card.Id == "z");
+    }
+
     [Fact]
     public void PropertiesHoldTheTextToShow()
     {

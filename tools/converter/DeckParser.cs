@@ -50,8 +50,8 @@ public sealed partial class DeckParser(IReadOnlyList<GameCard> cards)
     private GameCard? Find(string id, string name, string set, string back)
     {
         if (id.Length > 0)
-            return _byId[back.Length > 0 ? $"{id}.{back}" : id].FirstOrDefault();
+            return (back.Length > 0 ? _byId[$"{id}.{back}"].FirstOrDefault() : null) ?? _byId[id].FirstOrDefault();
         return _byName[name].FirstOrDefault(card =>
-            card.BackId == back && (set.Length == 0 || card.Card.SetCode == set));
+            (back.Length == 0 || card.BackId == back) && (set.Length == 0 || card.Card.SetCode == set));
     }
 }

@@ -43,7 +43,7 @@ length in bytes, and record count. Sections start on 16-byte boundaries. Ignore 
 
 *set*, *back*, *image*, *property row* and *card* are record indexes. *back* is `NONE` for the
 game's default back, and *image* is `NONE` if the game has no image. A game card that lists several
-`backs` becomes one card per back: `<id>` for the default, `<id>.<back id>` for others. They share
+`backs` becomes one card per back: `<id>` for the first, `<id>.<back id>` for others. They share
 an image and property row.
 
 An image whose lengths are 0 is missing. Clients show the card without it.
