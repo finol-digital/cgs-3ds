@@ -1169,7 +1169,6 @@ static void moveTouch(const Input *input)
     }
     if (s.touch == TOUCHING && moved && s.area != AREA_BAR && s.area != AREA_TABS) {
         bool sideways = abs(g_play.touchX - s.startX) > abs(g_play.touchY - s.startY);
-        g_play.holding |= (input->held & KEY_L) != 0;
         if (s.area == AREA_VIEWER && (sideways || s.touched.place == NOTHING))
             s.touch = SCROLLING;
         else if (s.touched.place != NOTHING)
@@ -1305,14 +1304,12 @@ static void pressButtons(const Input *input)
         pressItem(input);
         return;
     }
-    int stack = playSelectedStack();
-    bool many = stack >= 0 && table->stacks[stack].count > 1;
     if (input->down & KEY_X)
         openActions();
     else if (input->down & KEY_A)
         perform(g_play.selected.place == HAND ? PLAY : DRAW);
     else if (input->down & KEY_Y)
-        perform(g_play.selected.place == HAND ? PLAY_DOWN : many && (input->held & KEY_L) ? FLIP_ALL : FLIP);
+        perform(g_play.selected.place == HAND ? PLAY_DOWN : FLIP);
     else
         pressHands(input);
 }
@@ -1621,14 +1618,6 @@ static void updateView(const Input *input)
     }
 }
 
-static void switchHand(int direction)
-{
-    if (table->handCount > 1)
-        table->currentHand = (table->currentHand + direction + table->handCount) % table->handCount;
-    g_play.handHidden = false;
-    playSelectHand(0);
-}
-
 // --- Multiplayer ---
 
 // After others have changed the table: what the player has selected or drags may be gone, or no longer be on top.
@@ -1736,8 +1725,6 @@ bool playUpdate(const Input *input)
     } else if ((input->down & KEY_B) && (g_play.viewing || g_play.selected.place != NOTHING)) {
         g_play.viewing = 0;
         g_play.selected = (Selection){NOTHING, 0};
-    } else if ((input->held & KEY_L) && (input->down & (KEY_DLEFT | KEY_DRIGHT))) {
-        switchHand(input->down & KEY_DLEFT ? -1 : 1);
     } else if (input->repeat & (KEY_DLEFT | KEY_DRIGHT)) {
         playSelectNext(input->repeat & KEY_DLEFT ? -1 : 1, 0);
     } else if (input->repeat & (KEY_DUP | KEY_DDOWN)) {
@@ -1785,12 +1772,12 @@ static void drawHelp(void)
 {
     static const char *const lines[][2] = {
         {"Drag", "move a card, also to the hand or its tabs"},
-        {"Hold and drag", "move the whole stack (or L + drag)"},
+        {"Hold and drag", "move the whole stack"},
         {"Double tap", "flip or turn a card, show a stack, roll a die"},
         {"Circle Pad", "move the selection or table   L / R: turn (or zoom)"},
-        {"D-Pad", "select   L + left or right: switch hands"},
+        {"D-Pad", "select"},
         {"A", "draw, take or play the selected card"},
-        {"Y", "flip it, or play it face down   L + Y: flip all"},
+        {"Y", "flip it, or play it face down"},
         {"X", "everything else that can be done with it"},
         {"R", "shuffle a stack, or turn a card   ZL / ZR: hands"},
         {"Die, counter", "L and R: count   X: delete   Y: color"},

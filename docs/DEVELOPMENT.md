@@ -190,7 +190,7 @@ current hand. The top screen shows the selected card and what the buttons do. **
 
 - **Drag** a card to move it. This takes the top card off a stack. Drop it on another card to stack
   them, or at the bottom of the screen to hold it in your hand. Cards snap to the game's grid.
-- **Hold** a stack for half a second and then drag, or hold **L** and drag, to move the whole stack.
+- **Hold** a stack for half a second and then drag to move the whole stack.
 - **Double tap** does what the game or zone says to a card: flip, rotate, tap, move or delete it. On a stack it shows
   the cards, where you can take any of them out or put cards in between. On a die it rolls it.
 - Select a card or stack and press **X** for all that can be done with it: draw, view, shuffle, flip, rotate, tap, move

@@ -415,8 +415,8 @@ static const Step s_script[] = {
     {.name = "table-hand-to-table", .x = 160, .y = 212, .dragX = 30, .dragY = -118},
     {.name = "table-rotated", .keys = KEY_R},
     {.name = "table-to-hand", .x = 126, .y = 85, .dragX = 100, .dragY = 125},
-    {.name = "table-stack-moved", .keys = KEY_L, .x = 26, .y = 55, .dragX = 200, .dragY = 60},
-    {.name = "table-stack-steered", .circleY = -150}, // is still selected
+    {.name = "table-card-moved", .x = 26, .y = 55, .dragX = 200, .dragY = 60},
+    {.name = "table-card-steered", .circleY = -150}, // is still selected
     {.name = "", .keys = KEY_B},
     {.name = "table-panned", .circleY = 150},
     {.name = "table-menu", .keys = KEY_START},
@@ -540,7 +540,7 @@ static const Step s_script[] = {
     {.name = "help-shown", .x = 90, .y = 216},
     {.name = "", .keys = KEY_B},
     {.name = "hand-added", .x = 88, .y = 172}, // the tab
-    {.name = "hand-moved-to", .keys = KEY_L | KEY_DLEFT},
+    {.name = "hand-moved-to", .keys = KEY_ZL},
     {.name = "hand-to-tab", .x = 160, .y = 212, .dragX = -103, .dragY = -40},
     {.name = "drawn", .x = 300, .y = 172},
     {.name = "hand-to-deck", .x = 160, .y = 212, .dragX = 0, .dragY = -40},
