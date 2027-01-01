@@ -3,6 +3,7 @@
 #include "input.h"
 
 #include "text.h"
+#include "triggers.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +16,11 @@ void inputRead(Input *input)
     input->down = hidKeysDown();
     input->held = hidKeysHeld();
     input->repeat = hidKeysDownRepeat();
+    static u32 before;
+    u32 triggers = triggersHeld();
+    input->held |= triggers;
+    input->down |= triggers & ~before;
+    before = triggers;
     hidTouchRead(&input->touch);
     hidCircleRead(&input->circle);
 }
@@ -479,7 +485,7 @@ static const Step s_script[] = {
     {.name = "zone-selected", .x = 185, .y = 68},
     {.name = "tapped", .x = 182, .y = 10}, // the button
     {.name = "tapped-deselected", .keys = KEY_B},
-    {.name = "table-menu-b", .keys = KEY_B},
+    {.name = "table-menu-start", .keys = KEY_START},
     {.name = "die", .x = 90, .y = 129},
     {.name = "die-list", .keys = KEY_X},
     {.name = "", .keys = KEY_DOWN},
@@ -579,6 +585,22 @@ static const Step s_script[] = {
     {.name = "stack-steered", .circleX = 50, .circleY = 50},
     {.name = "stack-steered-to-edge", .circleX = 150, .circleY = 150},
     {.name = "stack-steered-along-edge", .circleX = -150}, // the view stays
+    {.name = "", .keys = KEY_B},
+    {.name = "buttons-draw-x", .keys = KEY_B},
+    {.name = "", .keys = KEY_B},
+    {.name = "buttons-draw-1", .keys = KEY_A},
+    {.name = "buttons-point-more", .keys = KEY_R},
+    {.name = "buttons-zoomed", .keys = KEY_L, .circleY = 60, .l = true}, // takes no point
+    {.name = "", .keys = KEY_L},
+    {.name = "buttons-points-less", .keys = KEY_L},
+    {.name = "buttons-no-second-hand", .keys = KEY_ZR},
+    {.name = "buttons-hand-hidden", .keys = KEY_ZL},
+    {.name = "", .x = 88, .y = 230}, // adds a hand
+    {.name = "buttons-hand-1", .keys = KEY_ZL},
+    {.name = "buttons-hand-2", .keys = KEY_ZR},
+    {.name = "buttons-cards", .keys = KEY_Y},
+    {.name = "", .keys = KEY_B},
+    {.name = "buttons-decks", .keys = KEY_X},
 };
 
 #endif

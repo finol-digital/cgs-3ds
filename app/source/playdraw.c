@@ -356,7 +356,7 @@ static void drawTabs(void)
         drawTextCentered("+", x + width / 2, middle, 0.5f, CLR_GOLD_DARK);
     }
     drawDeckTab(top, over == TAB_DECK);
-    static const char *const names[] = {"Deal", "Draw"};
+    static const char *const names[] = {"Draw X", "Draw 1"};
     for (int i = 0; i < 2; i++) {
         x = playTabX(TAB_DEAL + i, &width);
         drawButton("", x + 1, top + 1, width - 2, TABS_H - 2, false);
@@ -435,7 +435,7 @@ static void drawOverview(void)
                  count == 1 ? "" : "s", i + 1);
         drawText(text, 20 + i / 3 * 180, y + i % 3 * 16, 0.5f, CLR_TEXT, 0);
     }
-    drawText("Tap a card to see it here. Drag cards to move them.\nCircle Pad: move the table   START: menu, help", 20, 196,
+    drawText("A: draw 1   B: draw X   X: decks   Y: cards\nL / R: points   ZL / ZR: hands\nCircle Pad: move the table   START: menu, help", 20, 184,
              0.5f, CLR_DIM, 0);
 }
 

@@ -76,6 +76,8 @@ static struct {
     bool turning; // the view
     float steerX, steerY; // where what it moves is on the table
     int restFrames;
+
+    bool tapsL; // L is held and has not been used together with anything else
 } s;
 
 #define table (&g_play.table)
@@ -115,7 +117,7 @@ static void openDeal(int count)
 {
     int deck = tableDeck(table);
     if (deck < 0) {
-        NOTICE("There are no cards to deal");
+        NOTICE("There are no cards to draw");
         return;
     }
     s.dealCount = count < table->stacks[deck].count ? count : table->stacks[deck].count;
@@ -732,7 +734,7 @@ int playActions(int ids[ACTIONS], const char *texts[ACTIONS])
         ADD(POINTS_DOWN, "-");
         ADD(POINTS, "");
         ADD(POINTS_UP, "+");
-        ADD(SEARCH, "Search");
+        ADD(SEARCH, "Cards");
         ADD(DECKS, "Decks");
     }
 #undef ADD
@@ -769,7 +771,7 @@ static void openActions(void)
     } else {
         listAdd(list, DRAW, many ? "Draw a card" : "Take into the hand");
         if (many) {
-            listAdd(list, DEAL, "Deal cards...");
+            listAdd(list, DEAL, "Draw X...");
             listAdd(list, VIEW, playViewed() == stack ? "Close the cards" : "View the cards");
             listAdd(list, SHUFFLE, "Shuffle...");
         }
@@ -793,7 +795,7 @@ static void openActions(void)
 static void openDeckList(void)
 {
     int deck = tableDeck(table);
-    openList(FOR_DECK, "Deal and draw from", 1);
+    openList(FOR_DECK, "Draw from", 1);
     for (int i = 0; i < table->stackCount && s.list.count < LIST_MAX - 1; i++) {
         if (i == deck)
             s.list.focus = s.list.count;
@@ -826,8 +828,8 @@ static void chooseDeck(int id)
 
 static void openMenu(void)
 {
-    static const char *const names[] = {[KEEP_PLAYING] = "Keep playing", [DEAL] = "Deal cards...",
-        [SEARCH] = "Search cards...", [DECKS] = "Load a deck...", [ADD_DIE] = "Add a die", [ADD_COUNTER] = "Add a counter",
+    static const char *const names[] = {[KEEP_PLAYING] = "Keep playing", [DEAL] = "Draw X...",
+        [SEARCH] = "Cards...", [DECKS] = "Load a deck...", [ADD_DIE] = "Add a die", [ADD_COUNTER] = "Add a counter",
         [ADD_HAND] = "Add a hand", [REMOVE_HAND] = "Remove this hand", [ROLL_ALL] = "Roll all dice",
         [CHOOSE_DECK] = "Active deck...", [RESET_VIEW] = "Reset the view", [SETTINGS] = "Settings...", [HELP] = "Help", [RESTART] = "Restart...",
         [LEAVE] = "Save and leave"};
@@ -958,35 +960,6 @@ static void defaultAction(int stack)
                                   [ACTION_TAP] = TAP, [ACTION_DISCARD] = DELETE};
     int zone = table->stacks[stack].zone;
     perform(actions[zone >= 0 ? g_play.game->zones[zone].action : g_play.game->action]);
-}
-
-static void pressButtons(const Input *input)
-{
-    int stack = playSelectedStack();
-    bool many = stack >= 0 && table->stacks[stack].count > 1;
-    if (playSelectedItem() >= 0) {
-        // Holding a button keeps counting.
-        int step = input->held & KEY_L ? 10 : 1;
-        if (table->items[playSelectedItem()].sides > 0 && (input->down & KEY_A))
-            actOnItem(ROLL, 1);
-        else if (table->items[playSelectedItem()].sides > 0 && (input->repeat & KEY_Y))
-            actOnItem(PLUS, 1);
-        else if (input->repeat & KEY_A)
-            actOnItem(PLUS, step);
-        else if (input->repeat & KEY_Y)
-            actOnItem(MINUS, step);
-        else if (input->down & KEY_X)
-            openActions();
-        return;
-    }
-    if (input->down & KEY_X)
-        openActions();
-    else if (input->down & KEY_A)
-        perform(g_play.selected.place == HAND ? PLAY : DRAW);
-    else if (input->down & KEY_Y)
-        perform(g_play.selected.place == HAND ? PLAY_DOWN : many && (input->held & KEY_L) ? FLIP_ALL : FLIP);
-    else if ((input->down & KEY_R) && stack >= 0)
-        perform(many ? SHUFFLE : g_play.game->action == ACTION_TAP ? TAP : ROTATE);
 }
 
 // --- Touch ---
@@ -1265,6 +1238,74 @@ static void updateTouch(const Input *input)
 }
 
 // --- Input ---
+
+// With nothing selected, the buttons are those of the bar and the tabs.
+static void pressUnselected(const Input *input)
+{
+    if (input->down & KEY_A)
+        tapTab(TAB_DRAW);
+    else if (input->down & KEY_B)
+        tapTab(TAB_DEAL);
+    else if (input->down & KEY_X)
+        perform(DECKS);
+    else if (input->down & KEY_Y)
+        perform(SEARCH);
+    else if (input->down & KEY_R)
+        perform(POINTS_UP);
+    else if (input->down & KEY_ZL)
+        tapTab(0);
+    else if ((input->down & KEY_ZR) && table->handCount > 1)
+        tapTab(1);
+    else if (input->down & KEY_ZR)
+        NOTICE("There is no second hand");
+}
+
+// L takes a point when it is let go, as holding it changes what other controls do.
+static void updateL(const Input *input)
+{
+    bool others = (input->held & ~KEY_L) || abs(input->circle.dx) > 20 || abs(input->circle.dy) > 20;
+    if (s.dialog || others || g_play.selected.place != NOTHING)
+        s.tapsL = false;
+    else if (input->down & KEY_L)
+        s.tapsL = true;
+    else if (s.tapsL && !(input->held & KEY_L)) {
+        s.tapsL = false;
+        perform(POINTS_DOWN);
+    }
+}
+
+static void pressButtons(const Input *input)
+{
+    if (g_play.selected.place == NOTHING) {
+        pressUnselected(input);
+        return;
+    }
+    int stack = playSelectedStack();
+    bool many = stack >= 0 && table->stacks[stack].count > 1;
+    if (playSelectedItem() >= 0) {
+        // Holding a button keeps counting.
+        int step = input->held & KEY_L ? 10 : 1;
+        if (table->items[playSelectedItem()].sides > 0 && (input->down & KEY_A))
+            actOnItem(ROLL, 1);
+        else if (table->items[playSelectedItem()].sides > 0 && (input->repeat & KEY_Y))
+            actOnItem(PLUS, 1);
+        else if (input->repeat & KEY_A)
+            actOnItem(PLUS, step);
+        else if (input->repeat & KEY_Y)
+            actOnItem(MINUS, step);
+        else if (input->down & KEY_X)
+            openActions();
+        return;
+    }
+    if (input->down & KEY_X)
+        openActions();
+    else if (input->down & KEY_A)
+        perform(g_play.selected.place == HAND ? PLAY : DRAW);
+    else if (input->down & KEY_Y)
+        perform(g_play.selected.place == HAND ? PLAY_DOWN : many && (input->held & KEY_L) ? FLIP_ALL : FLIP);
+    else if ((input->down & KEY_R) && stack >= 0)
+        perform(many ? SHUFFLE : g_play.game->action == ACTION_TAP ? TAP : ROTATE);
+}
 
 static void answer(bool yes)
 {
@@ -1627,6 +1668,7 @@ bool playUpdate(const Input *input)
     if (s.idleFrames == SAVE_FRAMES)
         save();
 
+    updateL(input);
     if (s.dialog) {
         updateDialog(input);
         return !s.leaving;
@@ -1642,13 +1684,9 @@ bool playUpdate(const Input *input)
 
     if (input->down & KEY_START) {
         openMenu();
-    } else if (input->down & KEY_B) {
-        if (g_play.viewing || g_play.selected.place != NOTHING) {
-            g_play.viewing = 0;
-            g_play.selected = (Selection){NOTHING, 0};
-        } else {
-            openMenu();
-        }
+    } else if ((input->down & KEY_B) && (g_play.viewing || g_play.selected.place != NOTHING)) {
+        g_play.viewing = 0;
+        g_play.selected = (Selection){NOTHING, 0};
     } else if ((input->held & KEY_L) && (input->down & (KEY_DLEFT | KEY_DRIGHT))) {
         switchHand(input->down & KEY_DLEFT ? -1 : 1);
     } else if (input->repeat & (KEY_DLEFT | KEY_DRIGHT)) {
@@ -1680,7 +1718,7 @@ static void drawDealing(void)
     snprintf(text, sizeof text, "%d", s.dealCount);
     drawTextCentered(text, BOTTOM_W / 2, 114, 0.8f, CLR_TEXT);
     drawButton("B: Cancel", 40, 142, 116, 32, false);
-    drawButton("A: Deal", 164, 142, 116, 32, false);
+    drawButton("A: Draw", 164, 142, 116, 32, false);
 }
 
 // A question with more text than fits a line
@@ -1706,13 +1744,15 @@ static void drawHelp(void)
         {"Y", "flip it, or play it face down   L + Y: flip all"},
         {"X", "everything else that can be done with it"},
         {"R", "shuffle a stack, or turn a card"},
-        {"B", "deselect, or the menu   START: the menu"},
+        {"B", "deselect   START: the menu"},
+        {"Deselected", "A: draw 1   B: draw X   X: decks   Y: cards"},
+        {"", "L and R: points   ZL and ZR: hands"},
     };
     drawBackground(TOP_W, 0, SCREEN_H);
     drawText("How to play", 16, 8, 0.65f, CLR_GOLD, 0);
-    for (int i = 0; i < 10; i++) {
-        drawText(lines[i][0], 16, 34 + i * 18, 0.45f, CLR_GOLD, 0);
-        drawText(lines[i][1], 112, 34 + i * 18, 0.45f, CLR_TEXT, 0);
+    for (int i = 0; i < 12; i++) {
+        drawText(lines[i][0], 16, 29 + i * 16, 0.45f, CLR_GOLD, 0);
+        drawText(lines[i][1], 112, 29 + i * 16, 0.45f, CLR_TEXT, 0);
     }
     if (g_play.game->rulesUrl[0]) {
         char text[300];

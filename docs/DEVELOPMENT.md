@@ -129,7 +129,8 @@ Both are made from the logo in the Card-Game-Simulator repo. CGS Receiver has it
 in `receiver/meta/` and devkitPro's default icon, so the two apps are easy to tell apart.
 
 These builds use a pre-signed permission set (`app:4`) that cannot be extended. It limits the app
-to 64 MB of memory.
+to 64 MB of memory, and does not allow the service that libctru reads **ZL** and **ZR** from, so
+`app/source/triggers.c` reads them like those of a Circle Pad Pro.
 
 ## Homebrew Launcher consoles
 
@@ -192,7 +193,7 @@ current hand. The top screen shows the selected card and what the buttons do. **
 - **Hold** a stack for half a second and then drag, or hold **L** and drag, to move the whole stack.
 - **Double tap** does what the game or zone says to a card: flip, rotate, tap, move or delete it. On a stack it shows
   the cards, where you can take any of them out or put cards in between. On a die it rolls it.
-- Select something and press **X** for all that can be done with it: deal, view, shuffle, flip, rotate, tap, move
+- Select something and press **X** for all that can be done with it: draw, view, shuffle, flip, rotate, tap, move
   to a hand, zone or stack, save a stack as a deck, or delete. Buttons in the bar have the most common ones.
 - **Circle Pad** moves the card, stack, die or counter that is selected on the table, and the view follows only when it
   reaches an edge. Let go to put it down, as if it was dragged there. With nothing selected on the table, it moves the
@@ -200,15 +201,18 @@ current hand. The top screen shows the selected card and what the buttons do. **
   and right).
 - Tap a hand's tab to switch to it, or the current one to hide the hand. **+** adds a second hand. Cards can
   be dropped on tabs.
-- **Draw** and **Deal** take cards from the active deck, which is shown beside them. It is the one that was loaded last,
+- **Draw 1** and **Draw X**, which asks how many, take cards from the active deck, which is shown beside them. It is the one that was loaded last,
   until you tap it to choose another. Cards dropped on it go on top of that deck.
 - Cards dropped into a row or column of the game (`gamePlayZones`) line up there. Tap a dice zone to roll the dice in
   it; it shows their sum. Shaking the console rolls all dice if you turn that on in the play settings.
 - Dice and counters have a color and a value you can set. A counter dropped on another one is added to it.
-- With nothing selected, the bar has your points (tap the number to enter them), **Search**, which puts the cards you
+- With nothing selected, the bar has your points (tap the number to enter them), **Cards**, which puts the cards you
   find on the table, and **Decks**, which adds another deck.
-- **B** deselects what is selected, and closes the view of a stack. With neither, it opens the menu, as **START** always
-  does. The menu has the rest, such as the play settings, restarting, and leaving.
+- With nothing selected, **A** is Draw 1, **B** Draw X, **X** Decks and **Y** Cards. **R** adds a point, and **L** takes one
+  when you let go of it without having used it for something else. **ZL** and **ZR** (New 3DS and 2DS XL only) tap the
+  tabs of the first and second hand.
+- **B** deselects what is selected, and closes the view of a stack. **START** opens the menu, which has the rest, such as
+  the play settings, restarting, and leaving.
 
 Where decks go, extra decks, boards, the play mat and the grid follow the game's `cgs.json`. Differences from CGS:
 cards do not fly from place to place, the address of the rules is shown but not opened, the table has at most 1000 cards

@@ -19,6 +19,7 @@
 #include "settings.h"
 #include "store.h"
 #include "text.h"
+#include "triggers.h"
 #include "ui.h"
 
 #include <malloc.h>
@@ -423,12 +424,14 @@ int main(void)
     C2D_Init(C2D_DEFAULT_MAX_OBJECTS);
     C2D_Prepare();
     hidSetRepeatParameters(20, 5);
+    triggersInit();
 
     C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
     C3D_RenderTarget *bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     if (top && bottom && uiInit() && imagesInit())
         run(&s_app, top, bottom);
     imagesExit();
+    triggersExit();
 
     uiExit();
     C2D_Fini();
