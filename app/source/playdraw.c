@@ -449,7 +449,7 @@ static void drawOverview(void)
                  count == 1 ? "" : "s", i + 1);
         drawText(text, 20 + i / 3 * 180, y + i % 3 * 16, 0.5f, CLR_TEXT, 0);
     }
-    drawText("A: draw 1   B: draw X   X: decks   Y: cards\nL / R: points   ZL / ZR: hands\nCircle Pad: move the table   START: menu, help", 20, 184,
+    drawText("A: draw 1   B: draw X   Y: cards   X: decks\nL / R: points   ZL / ZR: hands\nCircle Pad: move the table   START: menu, help", 20, 184,
              0.5f, CLR_DIM, 0);
 }
 
@@ -495,7 +495,7 @@ void playDrawClose(void)
     float textX = 4 + width + 12;
     int count = g_play.selected.place == STACK ? table->stacks[place.index].count : 1;
     if (shown)
-        drawCardDetails(game, &game->pack.cards[card->card], textX, count > 1 ? 122 : 165);
+        drawCardDetails(game, &game->pack.cards[card->card], textX, count > 1 ? 122 : 152);
     else
         drawText("Face down", textX, 8, 0.65f, CLR_TEXT, 0);
     if (count > 1) {
@@ -507,12 +507,12 @@ void playDrawClose(void)
 
     const char *help;
     if (g_play.selected.place == HAND)
-        help = "A: play\nY: play face down   X: more\nB: deselect   START: menu";
+        help = "A: play\nY: play face down   X: more\nZL / ZR: hands\nB: deselect   START: menu";
     else if (g_play.selected.place == VIEWED)
-        help = "A: take into hand\nX: more   B: close\nDrag down: take out";
+        help = "A: take into hand\nX: more   B: close\nDrag down: take out\nZL / ZR: hands";
     else if (count > 1)
-        help = "A: draw   R: shuffle\nY: flip top card   X: more\nHold, then drag: move all\nDouble tap: view cards\nB: deselect   START: menu";
+        help = "A: draw   R: shuffle   X: more\nY: flip top   ZL / ZR: hands\nHold, then drag: move all\nDouble tap: view cards\nB: deselect   START: menu";
     else
-        help = "A: take into hand\nY: flip   R: rotate   X: more\nB: deselect   START: menu";
-    drawText(help, textX, count > 1 ? 168 : 194, 0.42f, CLR_DIM, 0);
+        help = "A: take into hand\nY: flip   R: rotate   X: more\nZL / ZR: hands\nB: deselect   START: menu";
+    drawText(help, textX, count > 1 ? 168 : 181, 0.42f, CLR_DIM, 0);
 }

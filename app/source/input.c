@@ -588,6 +588,8 @@ static const Step s_script[] = {
     {.name = "stack-turned", .circleX = 75, .l = true},
     {.name = "stack-turned-straight", .circleX = 90, .r = true},
     {.name = "stack-turned-back", .circleX = -169, .l = true},
+    {.name = "stack-hand-hidden", .keys = KEY_ZL}, // the stack stays selected
+    {.name = "stack-hand-shown", .keys = KEY_ZL},
     {.name = "", .keys = KEY_B},
     {.name = "buttons-draw-x", .keys = KEY_B},
     {.name = "", .keys = KEY_B},
@@ -621,6 +623,9 @@ static const Step s_script[] = {
     {.name = "", .keys = KEY_ZL, .text = "20"},
     {.name = "item-die-turned-more", .circleX = 109, .l = true}, // nearly straight, so it gets that
     {.name = "item-die-deleted", .keys = KEY_X},
+    {.name = "", .keys = KEY_ZL},
+    {.name = "hand-card-selected", .x = 160, .y = 212},
+    {.name = "hand-card-hand-2", .keys = KEY_ZR},
     {.name = "", .keys = KEY_START},
     {.name = "item-help", .x = 90, .y = 216},
 };

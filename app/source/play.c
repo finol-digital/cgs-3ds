@@ -1228,6 +1228,15 @@ static void updateTouch(const Input *input)
 
 // --- Input ---
 
+// ZL and ZR tap the tabs of the hands, except for a die or counter.
+static void pressHands(const Input *input)
+{
+    if (input->down & KEY_ZL)
+        tapTab(0);
+    else if (input->down & KEY_ZR)
+        tapTab(table->handCount > 1 ? 1 : TAB_ADD);
+}
+
 // With nothing selected, the buttons are those of the bar and the tabs.
 static void pressUnselected(const Input *input)
 {
@@ -1239,10 +1248,8 @@ static void pressUnselected(const Input *input)
         perform(DECKS);
     else if (input->down & KEY_Y)
         perform(SEARCH);
-    else if (input->down & KEY_ZL)
-        tapTab(0);
-    else if (input->down & KEY_ZR)
-        tapTab(table->handCount > 1 ? 1 : TAB_ADD);
+    else
+        pressHands(input);
 }
 
 static void tapShoulder(bool right)
@@ -1306,6 +1313,8 @@ static void pressButtons(const Input *input)
         perform(g_play.selected.place == HAND ? PLAY : DRAW);
     else if (input->down & KEY_Y)
         perform(g_play.selected.place == HAND ? PLAY_DOWN : many && (input->held & KEY_L) ? FLIP_ALL : FLIP);
+    else
+        pressHands(input);
 }
 
 static void answer(bool yes)
@@ -1783,11 +1792,11 @@ static void drawHelp(void)
         {"A", "draw, take or play the selected card"},
         {"Y", "flip it, or play it face down   L + Y: flip all"},
         {"X", "everything else that can be done with it"},
-        {"R", "shuffle a stack, or turn a card"},
+        {"R", "shuffle a stack, or turn a card   ZL / ZR: hands"},
         {"Die, counter", "L and R: count   X: delete   Y: color"},
         {"", "A: roll, or counter value   ZL: sides   ZR: value"},
         {"B", "deselect   START: the menu"},
-        {"Deselected", "A: draw 1   B: draw X   X: decks   Y: cards"},
+        {"Deselected", "A: draw 1   B: draw X   Y: cards   X: decks"},
         {"", "L and R: points   ZL and ZR: hands"},
     };
     drawBackground(TOP_W, 0, SCREEN_H);
