@@ -194,8 +194,10 @@ current hand. The top screen shows the selected card and what the buttons do. **
   the cards, where you can take any of them out or put cards in between. On a die it rolls it.
 - Select something and press **X** for all that can be done with it: deal, view, shuffle, flip, rotate, tap, move
   to a hand, zone or stack, save a stack as a deck, or delete. Buttons in the bar have the most common ones.
-- **Circle Pad**, or dragging an empty place, moves the table. Hold **L** and use the Circle Pad to zoom (up and
-  down) or turn it (left and right).
+- **Circle Pad** moves the card, stack, die or counter that is selected on the table, and the view follows only when it
+  reaches an edge. Let go to put it down, as if it was dragged there. With nothing selected on the table, it moves the
+  view, as dragging an empty place does. Hold **L** and use the Circle Pad to zoom (up and down) or turn the view (left
+  and right).
 - Tap a hand's tab to switch to it, or the current one to hide the hand. **+** adds a second hand. Cards can
   be dropped on tabs.
 - **Draw** and **Deal** take cards from the active deck, which is shown beside them. It is the one that was loaded last,

@@ -104,18 +104,40 @@ void playResetView(void)
     playMoveView(x, y);
 }
 
-void playShow(float x, float y)
+// Moves the view so that what reaches that many pixels from the point is visible, if it fits.
+static void showAround(float x, float y, float reachX, float reachY)
 {
-    float screenX, screenY, card = fmaxf(g_play.table.layout.cardWidth, g_play.table.layout.cardHeight) * g_play.scale / 2;
+    float screenX, screenY;
     float top = BAR_H + (playViewed() >= 0 ? VIEWER_H : 0), bottom = playTableBottom();
     playToScreen(x, y, &screenX, &screenY);
-    float insideX = clamp(screenX, fminf(card, BOTTOM_W / 2), fmaxf(BOTTOM_W - card, BOTTOM_W / 2));
-    float insideY = clamp(screenY, fminf(top + card, (top + bottom) / 2), fmaxf(bottom - card, (top + bottom) / 2));
+    float insideX = clamp(screenX, fminf(reachX, BOTTOM_W / 2), fmaxf(BOTTOM_W - reachX, BOTTOM_W / 2));
+    float insideY = clamp(screenY, fminf(top + reachY, (top + bottom) / 2), fmaxf(bottom - reachY, (top + bottom) / 2));
     if (insideX == screenX && insideY == screenY)
         return;
     float toX, toY;
     playToTable(BOTTOM_W / 2 + screenX - insideX, middleY() + screenY - insideY, &toX, &toY);
     playMoveView(toX, toY);
+}
+
+void playShow(float x, float y)
+{
+    float card = fmaxf(g_play.table.layout.cardWidth, g_play.table.layout.cardHeight) * g_play.scale / 2;
+    showAround(x, y, card, card);
+}
+
+void playShowSelected(void)
+{
+    const Table *table = &g_play.table;
+    int stack = playSelectedStack(), item = playSelectedItem();
+    if (item >= 0) {
+        showAround(table->items[item].x, table->items[item].y, playItemSize() / 2, playItemSize() / 2);
+    } else if (stack >= 0) {
+        float angle = C3D_AngleFromDegrees(table->stacks[stack].rotation + g_play.angle);
+        float sine = fabsf(sinf(angle)), cosine = fabsf(cosf(angle));
+        float width = table->layout.cardWidth * g_play.scale / 2, height = table->layout.cardHeight * g_play.scale / 2;
+        showAround(table->stacks[stack].x, table->stacks[stack].y, width * cosine + height * sine,
+                   width * sine + height * cosine);
+    }
 }
 
 SetupArea playVisible(void)

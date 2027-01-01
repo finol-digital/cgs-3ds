@@ -20,6 +20,8 @@
 #define HOLD_FRAMES 30 // half a second, as in CGS
 #define SAVE_FRAMES 90 // without input, before saving
 #define TURN_SNAP 6    // degrees
+#define REST_FRAMES 10 // that the Circle Pad is let go before what it moved is put down
+#define CPAD_KEYS (KEY_CPAD_LEFT | KEY_CPAD_RIGHT | KEY_CPAD_UP | KEY_CPAD_DOWN)
 
 // What can be done, by buttons in the bar, in lists or in the menu
 enum {
@@ -69,7 +71,11 @@ static struct {
     int startX, startY;
     float grabX, grabY; // from the touch to the center of the stack, in pixels
     int heldFrames, sinceTap; // frames since the last tap
+
+    // Circle Pad
     bool turning; // the view
+    float steerX, steerY; // where what it moves is on the table
+    int restFrames;
 } s;
 
 #define table (&g_play.table)
@@ -1243,7 +1249,7 @@ static void updateTouch(const Input *input)
             tap();
     }
 
-    if (g_play.dragging) {
+    if (s.touch == DRAGGING) {
         // Every frame, as the Circle Pad may move the table underneath.
         float x, y, toX = g_play.touchX + s.grabX, toY = g_play.touchY + s.grabY;
         if (g_play.selected.place == ITEM) {
@@ -1425,19 +1431,93 @@ static void updateDialog(const Input *input)
     }
 }
 
-// The Circle Pad moves the view. With L, it zooms and turns it.
+// Whether the Circle Pad is moving what is selected. It counts as dragged then.
+static bool isSteering(void)
+{
+    return g_play.dragging && s.touch != DRAGGING;
+}
+
+static void startSteering(void)
+{
+    s.touched = g_play.selected;
+    if (!canDrag())
+        return;
+    int stack = playSelectedStack(), item = playSelectedItem();
+    if (stack >= 0) {
+        stack = tableRaise(table, stack); // all of its cards
+        playSelectStack(stack);
+    }
+    s.steerX = stack >= 0 ? table->stacks[stack].x : table->items[item].x;
+    s.steerY = stack >= 0 ? table->stacks[stack].y : table->items[item].y;
+    s.secret = false;
+    g_play.dragging = true;
+    setHolder(g_play.seat);
+}
+
+static void stopSteering(void)
+{
+    int stack = playSelectedStack(), item = playSelectedItem();
+    g_play.dragging = false;
+    setHolder(0);
+    if (stack >= 0)
+        playSelectStack(tableDrop(table, stack));
+    else if (item >= 0)
+        g_play.selected.index = table->items[tableMergeCounter(table, item)].id;
+    playShowSelected(); // the grid or a zone may have moved it
+}
+
+// Moves what is selected by pixels, inside the mat. The view follows when it reaches an edge.
+static void steer(float dx, float dy)
+{
+    float x, y, middleX, middleY, screenX, screenY;
+    float limitX = table->layout.matWidth / 2, limitY = table->layout.matHeight / 2;
+    int stack = playSelectedStack();
+    playToTable(dx, dy, &x, &y);
+    playToTable(0, 0, &middleX, &middleY);
+    s.steerX = fmaxf(-limitX, fminf(limitX, s.steerX + x - middleX));
+    s.steerY = fmaxf(-limitY, fminf(limitY, s.steerY + y - middleY));
+    if (stack >= 0) {
+        table->stacks[stack].x = s.steerX;
+        table->stacks[stack].y = s.steerY;
+    } else {
+        tableMoveItem(table, playSelectedItem(), s.steerX, s.steerY);
+    }
+    playShowSelected();
+    // For drawing where it would be put
+    playToScreen(s.steerX, s.steerY, &screenX, &screenY);
+    g_play.touchX = screenX;
+    g_play.touchY = fmaxf(BAR_H + (playViewed() >= 0 ? VIEWER_H : 0), fminf(playTableBottom() - 1, screenY));
+}
+
+// The Circle Pad moves what is selected on the table, or else the view. With L, it zooms and turns it.
 static void updateView(const Input *input)
 {
     float dx = abs(input->circle.dx) > 20 ? input->circle.dx / 25.0f : 0;
     float dy = abs(input->circle.dy) > 20 ? input->circle.dy / 25.0f : 0;
+    bool still = dx == 0 && dy == 0;
+    // Anything else that is pressed acts on what is selected, so put it down first.
+    bool pressed = (input->held & (KEY_L | KEY_TOUCH)) || (input->down & ~CPAD_KEYS);
+    s.restFrames = still ? s.restFrames + 1 : 0;
+    if (isSteering() && (pressed || s.restFrames >= REST_FRAMES))
+        stopSteering();
     if (!(input->held & KEY_L)) {
         if (s.turning) // straight, if it nearly is
             for (int angle = -180; angle <= 180; angle += 90)
                 if (fabsf(g_play.angle - angle) <= TURN_SNAP)
                     playSetZoom(g_play.zoom, angle);
         s.turning = false;
-        if (dx == 0 && dy == 0)
+        if (still)
             return;
+        // What the stylus drags stays under it, so then the table still moves.
+        if (s.touch != DRAGGING && (playSelectedStack() >= 0 || playSelectedItem() >= 0)) {
+            if (pressed || s.touch != NO_TOUCH)
+                return;
+            if (!isSteering())
+                startSteering();
+            if (isSteering())
+                steer(dx, -dy);
+            return;
+        }
         float x, y, middleX, middleY;
         playToTable(dx, -dy, &x, &y);
         playToTable(0, 0, &middleX, &middleY);
@@ -1527,7 +1607,7 @@ static bool updateOnline(const Input *input)
         if (client->restartedBy != g_play.seat)
             NOTICE("%s has restarted the game", player ? player->name : "Somebody");
     }
-    if (s.waiting && !s.dialog && s.touch == NO_TOUCH)
+    if (s.waiting && !s.dialog && s.touch == NO_TOUCH && !g_play.dragging)
         shareDeck();
     return true;
 }
@@ -1620,7 +1700,7 @@ static void drawHelp(void)
         {"Drag", "move a card, also to the hand or its tabs"},
         {"Hold and drag", "move the whole stack (or L + drag)"},
         {"Double tap", "flip or turn a card, show a stack, roll a die"},
-        {"Circle Pad", "move the table   with L: zoom and turn it"},
+        {"Circle Pad", "move the selection or table   L: zoom and turn"},
         {"D-Pad", "select   L + left or right: switch hands"},
         {"A", "draw, take or play the selected card, or roll"},
         {"Y", "flip it, or play it face down   L + Y: flip all"},

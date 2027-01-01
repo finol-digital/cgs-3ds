@@ -410,7 +410,9 @@ static const Step s_script[] = {
     {.name = "table-rotated", .keys = KEY_R},
     {.name = "table-to-hand", .x = 126, .y = 85, .dragX = 100, .dragY = 125},
     {.name = "table-stack-moved", .keys = KEY_L, .x = 26, .y = 55, .dragX = 200, .dragY = 60},
-    {.name = "table-panned", .circleY = -150},
+    {.name = "table-stack-steered", .circleY = -150}, // is still selected
+    {.name = "", .keys = KEY_B},
+    {.name = "table-panned", .circleY = 150},
     {.name = "table-menu", .keys = KEY_START},
     {.name = "table-left", .x = 230, .y = 42},
     {.name = "table-continued", .x = 160, .y = 80},
@@ -488,6 +490,8 @@ static const Step s_script[] = {
     {.name = "die-colors", .keys = KEY_A},
     {.name = "", .keys = KEY_DOWN},
     {.name = "die-red", .keys = KEY_A},
+    {.name = "die-steered", .circleX = 40},
+    {.name = "die-steered-back", .circleX = -40},
     {.name = "die-in-zone", .x = 160, .y = 95, .dragX = -57, .dragY = 1},
     {.name = "zone-asks", .x = 103, .y = 77},
     {.name = "zone-rolled", .keys = KEY_A},
@@ -569,6 +573,12 @@ static const Step s_script[] = {
     {.name = "", .keys = KEY_START},
     {.name = "restart-asks", .x = 230, .y = 216},
     {.name = "restarted", .keys = KEY_A}, // without asking for the deck, as set
+    {.name = "", .keys = KEY_B},
+    {.name = "", .keys = KEY_B},
+    {.name = "restarted-selected", .x = 102, .y = 135},
+    {.name = "stack-steered", .circleX = 50, .circleY = 50},
+    {.name = "stack-steered-to-edge", .circleX = 150, .circleY = 150},
+    {.name = "stack-steered-along-edge", .circleX = -150}, // the view stays
 };
 
 #endif

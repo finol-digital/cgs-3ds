@@ -66,6 +66,7 @@ void playMoveView(float x, float y);
 void playResetView(void); // to the side of the player
 void playSetZoom(float zoom, float angle);
 void playShow(float x, float y); // moves the view if the point is not well inside of it
+void playShowSelected(void);     // moves it only as far as what is selected on the table reaches over an edge
 SetupArea playVisible(void);     // the part of the table that is
 
 Area playAreaAt(int x, int y);
