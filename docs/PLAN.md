@@ -20,7 +20,7 @@ a New Nintendo 2DS XL dev/debug unit. Requirements:
 |---|----------|--------|
 | D1 | Native C/C++ homebrew with devkitPro (devkitARM, libctru, citro2d/citro3d) | No CTR-SDK access. Unity dropped 3DS after 2017.4, and CGS needs Unity 6. The 3DS has no .NET runtime and its browser has no WebAssembly. |
 | D2 | Reuse CGS *data formats*, not code | `cgs.json`, `AllCards.json`/`AllSets.json`, decks, and image URL templates are the compatibility contract. |
-| D3 | The PC-side converter lives here (`tools/`), in C# | It can reference `FinolDigital.Cgs.Json` so it parses games exactly as CGS does. Later it moves to the `FinolDigital.Cgs.Json` repo with the other shared logic (including from `Card-Game-Simulator-XR`). |
+| D3 | The converter for downloads lives in the CGS Games repo (`lib/pack`), in TypeScript. The PC-side one lives here (`tools/`), in C# | The website can convert any game on request, without a PC or a catalog of packs to host; its server runs only Node.js. The one in C# works offline, and can reference `FinolDigital.Cgs.Json` so it parses games exactly as CGS does. Both must write the same packs. Later it moves to the `FinolDigital.Cgs.Json` repo with the other shared logic (including from `Card-Game-Simulator-XR`). |
 | D4 | Cross-play needs a new, open, engine-neutral protocol (working name **CGS Table Protocol, CTP**) | CGS multiplayer is Netcode for GameObjects (~300 RPC/NetworkVariable sites) over Unity Transport plus Unity Relay/Lobby. Rebuilding it in C, and authenticating with Unity Services from a 3DS, are both impractical. `tools/bridge` does both on a PC instead, for the 3DS players in its network. |
 | D5 | Develop on an emulator (Azahar/Lime3DS/Citra-family) first, then on hardware | The debug unit is valuable and hard to replace. Hardware access must never block development. |
 | D6 | MIT license (public repo) | Permissive and common for homebrew. MIT code can move into the MPL-2.0 shared repos later; MPL-2.0 CGS code must not be copied in here (dependencies such as `FinolDigital.Cgs.Json` via NuGet are fine). |
@@ -76,10 +76,8 @@ memory on the 3DS, so the converter does the heavy work:
 
 This is one `.cgspack` file per game, specified in [PACK_FORMAT.md](PACK_FORMAT.md).
 
-Packs are delivered by SD card copy, or downloaded on the device from a static
-host (GitHub Pages or a Cloudflare R2 bucket next to `www.cardgamesimulator.com`).
-Long term, the converter could run in CI for every game in the CGS games
-catalog, so any game would have a ready-made pack.
+Packs are downloaded on the device from CGS Games, which converts them on request, or copied to the SD
+card. Nothing is stored on the server. See [PACK_FORMAT.md](PACK_FORMAT.md#downloads).
 
 ### 3DS client
 
@@ -134,11 +132,11 @@ the plan it came from; where they differ, the specification counts.
 | 4. CTP spec | `protocol/` spec, test vectors, C reference library; LAN host/join between 3DS units (emulator plus hardware) | Two 3DS units play Standard Playing Cards over LAN and over UDS. *Done over LAN, tested in an emulator with a player on a PC; two consoles and UDS are open* |
 | 5. Unity bridge | `tools/bridge`, in this repo instead of the one of CGS | A 3DS joins a desktop-hosted CGS LAN room and both sides see the same state. *Done, tested with an emulator and a desktop build of CGS* |
 | 6. Internet relay | The bridge through CGS's existing Unity Relay and Lobby, instead of a relay of our own | 3DS ↔ desktop/mobile/web play over the Internet. *Done with a desktop host; open: rooms hosted by a 3DS, and playing without a PC* |
-| 7. Ecosystem | Converter for all games, CI-generated pack catalog, on-device download, deck import | Most catalog games playable; documented limits for very large games |
+| 7. Ecosystem | Converter for all games, on-device download, deck import | Most catalog games playable; documented limits for very large games. *Downloads done, by catalog and by URL; 58 of the 61 different games listed in December 2026 convert* |
 | 8. Consolidation | Move converter, CTP spec and shared logic to `FinolDigital.Cgs.Json`; CGS and XR adopt native CTP | One shared implementation per language |
 
 ## Open questions
 
 - Whether CTP should replace NGO in CGS/XR or exist next to it permanently.
-- Hosting and cost of the pack catalog.
-- Size limits for very large games (e.g. Magic). Possible answers: partial packs by set, or downloading images on demand.
+- Size limits for very large games (e.g. Magic). A pack can have 2 GB, or about 16,000 images, which takes hours to
+  download. Possible answers: partial packs by set, or downloading images on demand.

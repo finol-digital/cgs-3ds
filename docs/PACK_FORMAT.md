@@ -1,7 +1,7 @@
 # Game pack format (`.cgspack`), version 1
 
-A pack is one file holding everything the 3DS client needs for one game. `tools/converter` writes
-it. One file is quicker to send and copy than thousands of small ones, FAT32 slows down in large
+A pack is one file holding everything the 3DS client needs for one game. CGS Games writes it for games that
+are [downloaded](#downloads), and `tools/converter` for those in a folder on a PC. One file is quicker to send and copy than thousands of small ones, FAT32 slows down in large
 folders, and card ids need not be valid file names.
 
 All numbers are little-endian `u32` unless noted. `NONE` is `0xFFFFFFFF`. Everything the client
@@ -38,12 +38,15 @@ length in bytes, and record count. Sections start on 16-byte boundaries. Ignore 
 | `LIDX` | – | Strings of each language, below |
 | `LSTR` | – | The text of each language, NUL-terminated |
 | `IMGS` | thumbnail offset, thumbnail length, zoom offset, zoom length | Offsets are within `THMB` and `ZOOM` |
-| `THMB`, `ZOOM` | – | `.t3x` textures |
+| `THMB`, `ZOOM` | – | `.t3x` textures. Both can be the same part of the file, with the images in any order |
+| `ISRC` | – | The URL of each image, NUL-terminated, in the order of `IMGS`. Only in packs that were downloaded |
 
 *set*, *back*, *image*, *property row* and *card* are record indexes. *back* is `NONE` for the
 game's default back, and *image* is `NONE` if the game has no image. A game card that lists several
 `backs` becomes one card per back: `<id>` for the default, `<id>.<back id>` for others. They share
 an image and property row.
+
+An image whose lengths are 0 is missing. Clients show the card without it.
 
 ### Languages
 
@@ -74,6 +77,7 @@ takes at most 32 KB or 512 KB of texture memory.
 such as `name`, `cardSize`, `cardProperties` and `gamePlayZones`. It differs in these:
 
 - `id`: the CGS game id, `<name>@<host>`
+- `autoUpdateUrl`: where to download the game again to update it. Left out if unknown
 - `languages`: for each `LANG` record, its `code` and the translated `name` of the game. `defaultLocale` is
   the one to use if the user's language is missing
 - `cardProperties`: those inside objects are listed by their path, such as `stats.attack` or
@@ -83,3 +87,20 @@ such as `name`, `cardSize`, `cardProperties` and `gamePlayZones`. It differs in 
 - `gameStartDecks`: names of `DECK` entries
 - `gameBoardCards`: each of the `boards` has the index of its `image`. Boards without one are left out
 - `images`: image indexes for `cardBack`, `banner` and `playMat`, each left out if missing
+
+## Downloads
+
+[CGS Games](https://github.com/finol-digital/cgs-games) converts a game on request (`lib/pack` in its repo), from
+the URL of any public `cgs.json`. Its [API](https://cgs.games/developers) is made so that the server stores
+nothing and the client can continue after an interruption:
+
+1. `GET /api/3ds/pack?url=<autoUpdateUrl>` returns a pack without images: all records in `IMGS` are 0, and `THMB`
+   and `ZOOM` are empty and both start at the end of the file.
+2. `POST /api/3ds/images` takes up to 8 URLs from `ISRC`, one per line. The answer starts with two lengths for each:
+   of its thumbnail and of its zoom texture, both 0 if it failed. The textures follow in the same order, each
+   padded to 4 bytes. The client appends them to the file and fills in the `IMGS` records.
+3. When it has all images, the client sets the lengths of `THMB` and `ZOOM`, both to the rest of the file, and
+   the file size in the header. Until then the file cannot be opened as a pack.
+
+The hash stays that of the pack without images, as the same files always give the same one. An unfinished
+download with the same hash can be continued. Errors have a `message` in JSON to show to the player.

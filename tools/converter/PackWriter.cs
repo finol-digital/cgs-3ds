@@ -166,6 +166,7 @@ public static class PackWriter
                 DisplayEmptyFirst = property.Definition.DisplayEmptyFirst ? true : (bool?)null,
                 Values = EnumValues(game, property.Path)
             }),
+            AutoUpdateUrl = g.AutoUpdateUrl is { IsAbsoluteUri: true } url ? url.AbsoluteUri : null,
             g.CardNameIsUnique,
             g.CardRotationDefault,
             CardRotationIdentifier = g.CardRotationIdentifier is { Length: > 0 } identifier ? identifier : null,

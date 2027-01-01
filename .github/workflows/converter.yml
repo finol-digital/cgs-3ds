@@ -46,3 +46,11 @@ jobs:
           cc -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
             -o deck_test app/tests/deck_test.c app/source/{deck,decks,text,pack,save,table,setup,search}.c -lm
           ./deck_test packs/*.cgspack
+      - name: Test downloads
+        run: |
+          sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev libjansson-dev
+          cc -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -o download_test app/tests/download_test.c app/source/{download,pack,text}.c -lcurl -ljansson
+          python3 app/tests/download_server.py packs/Mahjong.cgspack 8765 &
+          sleep 2
+          ./download_test packs/Mahjong.cgspack http://127.0.0.1:8765

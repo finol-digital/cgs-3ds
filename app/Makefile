@@ -7,7 +7,8 @@
 #   make run      send the .3dsx to a console running the Homebrew Launcher (3dslink)
 #   make clean    remove build output
 # SELFTEST=1 builds a scripted demo that saves screenshots (run `make clean` before and after), SELFTEST=table
-# another one for the table, SELFTEST=online for multiplayer.
+# another one for the table, SELFTEST=online for multiplayer, SELFTEST=download for downloading games.
+# CGS_GAMES=http://<address>:3000 uses another server than https://cgs.games for that.
 #
 # Compiles with devkitPro if DEVKITARM is set, otherwise in the devkitpro/devkitarm Docker image.
 
@@ -19,6 +20,7 @@ TARGET      ?= cgs-3ds
 BUILD       := build
 SOURCES     := source
 GRAPHICS    := gfx
+DATA        := data
 INCLUDES    :=
 
 APP_TITLE       ?= Card Game Simulator
@@ -48,7 +50,7 @@ ifeq ($(strip $(DEVKITARM)),)
 all:
 	docker run --rm -u $$(id -u):$$(id -g) -v "$(ROOT)":/src \
 		-w "/src/$(notdir $(CURDIR))" devkitpro/devkitarm make TARGET="$(TARGET)" \
-		APP_TITLE="$(APP_TITLE)" APP_DESCRIPTION="$(APP_DESCRIPTION)" SELFTEST="$(SELFTEST)" \
+		APP_TITLE="$(APP_TITLE)" APP_DESCRIPTION="$(APP_DESCRIPTION)" SELFTEST="$(SELFTEST)" CGS_GAMES="$(CGS_GAMES)" \
 		APP_VERSION="$(APP_VERSION)"
 
 else
@@ -58,17 +60,19 @@ include $(DEVKITARM)/3ds_rules
 ARCH     := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 CFLAGS   := -g -O2 -Wall -Wextra -mword-relocations -ffunction-sections $(ARCH) \
             -D__3DS__ -I$(BUILD) $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) -I$(CTRULIB)/include \
-            -I$(PORTLIBS)/include $(if $(SELFTEST),-DSELFTEST) $(if $(filter table,$(SELFTEST)),-DSELFTEST_TABLE) $(if $(filter online,$(SELFTEST)),-DSELFTEST_ONLINE)
+            -I$(PORTLIBS)/include $(if $(SELFTEST),-DSELFTEST) $(if $(filter table,$(SELFTEST)),-DSELFTEST_TABLE) $(if $(filter online,$(SELFTEST)),-DSELFTEST_ONLINE) \
+            $(if $(filter download,$(SELFTEST)),-DSELFTEST_DOWNLOAD) $(if $(CGS_GAMES),'-DCGS_GAMES="$(CGS_GAMES)"')
 CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++17
 CFLAGS   += -std=gnu11
 LDFLAGS  := -specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(BUILD)/$(TARGET).map
-LIBS     := -ljansson -lcitro2d -lcitro3d -lctru -lm
+LIBS     := -ljansson -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz -lcitro2d -lcitro3d -lctru -lm
 LIBDIRS  := -L$(CTRULIB)/lib -L$(PORTLIBS)/lib
 
 CFILES   := $(wildcard $(SOURCES)/*.c)
 CPPFILES := $(wildcard $(SOURCES)/*.cpp)
 OFILES   := $(patsubst $(SOURCES)/%,$(BUILD)/%.o,$(CFILES) $(CPPFILES)) \
-            $(patsubst $(GRAPHICS)/%.png,$(BUILD)/%.t3x.o,$(wildcard $(GRAPHICS)/*.png))
+            $(patsubst $(GRAPHICS)/%.png,$(BUILD)/%.t3x.o,$(wildcard $(GRAPHICS)/*.png)) \
+            $(patsubst $(DATA)/%.pem,$(BUILD)/%.pem.o,$(wildcard $(DATA)/*.pem))
 
 # Link with g++ once there is C++ code.
 ifeq ($(strip $(CPPFILES)),)
@@ -100,6 +104,9 @@ $(BUILD)/%.t3x: $(GRAPHICS)/%.png | $(BUILD)
 	tex3ds -f rgb8 -z auto -o $@ $<
 
 $(BUILD)/%.t3x.o: $(BUILD)/%.t3x
+	bin2s -a 4 $< | $(CC) $(ARCH) -x assembler-with-cpp -c - -o $@
+
+$(BUILD)/%.pem.o: $(DATA)/%.pem | $(BUILD)
 	bin2s -a 4 $< | $(CC) $(ARCH) -x assembler-with-cpp -c - -o $@
 
 # Rewritten only when the version changes, so that only then its users are compiled again.

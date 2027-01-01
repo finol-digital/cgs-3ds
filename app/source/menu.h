@@ -25,7 +25,9 @@ int menuCount(void);
 int menuSelected(void);
 void menuSelect(int game);
 int menuFind(const char *id); // the game with the id, or -1. Prefers the selected one
+int menuFindUrl(const char *url); // the game with this URL, or -1
 const char *menuName(int game);
+const char *menuUrl(int game); // of its cgs.json, or ""
 const char *menuFile(int game); // name of the pack in MENU_DIR
 void menuSetMessage(const char *message);
 

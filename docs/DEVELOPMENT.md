@@ -142,7 +142,8 @@ Consoles running custom firmware use the `.3dsx` instead:
 
 ## Game packs
 
-The converter needs the [.NET 10 SDK](https://dotnet.microsoft.com/download). Give it a game folder
+The app [downloads games](#adding-games) itself. To convert one from a folder on a PC instead, use the
+converter here. It needs the [.NET 10 SDK](https://dotnet.microsoft.com/download). Give it a game folder
 as CGS stores it (with `cgs.json`, `AllCards.json`, images and decks). The built-in games are in
 `Assets/StreamingAssets` of the
 [Card-Game-Simulator](https://github.com/finol-digital/Card-Game-Simulator) repo:
@@ -176,7 +177,7 @@ card plays it, **X** opens the [Deck Editor](#deck-editor), and **Y** the [Cards
 Management. To exit, use the **HOME** button.
 
 Games Management lists the games, here and in the Cards Explorer. **A** switches to a game, **Y**
-looks for new packs, and **X** deletes a game's pack, saved table and your decks for it from the SD card,
+[adds games](#adding-games), and **X** deletes a game's pack, saved table and your decks for it from the SD card,
 after asking.
 
 ### The table
@@ -298,6 +299,26 @@ they can be copied from and to it. Each line is a card, such as `4 Ace of Spades
 Packs converted before 2026-12-31 lack two settings which some games use for decks (`deckFileTxtId` and
 `extras`). The built-in games do not use them.
 
+## Adding games
+
+**Y** in Games Management has these choices. The first three need Wi-Fi.
+
+- **Browse cgs.games** lists the newest 100 public games of [CGS Games](https://cgs.games) by name. **A** downloads one.
+  **L** and **R** skip a page.
+- **Enter the URL of a game** takes the `autoUpdateUrl` of any game: the address of a `cgs.json` anywhere on the
+  web, which is the URL that CGS asks for too. `https://` can be left out. The page of a game on
+  cgs.games works as well, also for private games.
+- **Update** downloads the focused game again, if it is known where it came from. Your decks for it are kept.
+- **Look for new packs on the SD card**, for those copied to it while the app is running.
+
+CGS Games converts the game for the console, which can take a minute. Then the images follow, a few per second. So
+a game with 50 cards takes less than a minute, and one with thousands of cards may take an hour or more and a
+gigabyte of the SD card. **B** stops. The next download continues where the last one stopped if it is of the same
+game, and the game has not changed meanwhile. A download that fails says why. If it says that the connection is not
+secure, check the date and time in the console's settings.
+
+Decks of a game that are not in the `txt`, `dec` or `ydk` format are left out, and so are images after the first 2 GB.
+
 ## Cards Explorer
 
 It shows the cards of a game like the Cards Explorer of CGS. The bottom screen has the cards found, and
@@ -341,4 +362,12 @@ objects. Convert the game again to get them.
 - `SELFTEST=online` tests multiplayer against `app/tests/online_peer.c`, a player for the PC. Run it twice: with `host 17778`, and with
   `join` and the PC's address. It is also useful to try multiplayer with only one console. Azahar cannot broadcast, so it
   only finds games on the same PC; enter the address for others.
+- `app/tests/download_test.c` tests downloads on the PC, against `app/tests/download_server.py`, which fails on purpose now
+  and then, or against a real server.
+- `SELFTEST=download` tests the screens for that, with the three built-in games. By default, the app uses
+  `https://cgs.games`. To try changes of the converter, run the
+  [cgs-games](https://github.com/finol-digital/cgs-games) repo on the PC, and build with
+  `make -C app clean && make -C app CGS_GAMES=http://<address of the PC>:3000`.
+- `app/data/roots.pem` has the certificates that secure connections are checked with. If cgs.games gets its
+  certificate from another authority one day, its root has to be added there.
 - **SELECT** in the app shows frame times, image load time and free memory.

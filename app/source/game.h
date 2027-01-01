@@ -8,6 +8,7 @@
 
 #define GAME_TEXT 64
 #define GAME_ID 128
+#define GAME_URL 680
 #define GAME_MAX_PROPERTIES 64
 #define GAME_MAX_START_DECKS 8
 #define GAME_MAX_EXTRAS 32
@@ -120,6 +121,7 @@ typedef struct {
 typedef struct {
     char id[GAME_ID];
     char name[GAME_TEXT];
+    char url[GAME_URL]; // of its cgs.json, to update it. Empty if that is not known
     float cardWidth, cardHeight; // inches
     bool hasCardBack, hasBanner;
     PackImage cardBack, banner;

@@ -90,6 +90,9 @@ const char *gameReadCover(GameCover *cover, const char *path, const char *langua
     if (meta) {
         copyText(cover->name, coverName(meta, language));
         textCopy(cover->id, sizeof cover->id, text(meta, "id"), strlen(text(meta, "id")));
+        const char *url = text(meta, "autoUpdateUrl");
+        if (strlen(url) < sizeof cover->url)
+            strcpy(cover->url, url);
         readCardSize(meta, &cover->cardWidth, &cover->cardHeight);
         uint32_t back = metaImage(&pack, meta, "cardBack"), banner = metaImage(&pack, meta, "banner");
         cover->hasCardBack = back != PACK_NONE;

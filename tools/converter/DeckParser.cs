@@ -24,21 +24,19 @@ public sealed partial class DeckParser(IReadOnlyList<GameCard> cards)
             if (line.Length == 0 || line.StartsWith('#'))
                 continue;
 
-            // First take the whole line as a name, so names such as "7 Wonders" or "Fire (Red)" work.
+            // As in CGS, a number at the start is a count even if there is a card with the whole line as its name.
             var count = 1;
-            var card = Find("", line, "", "");
-            if (card == null)
-            {
-                var match = Line().Match(line);
-                if (match.Groups["count"].Success && !int.TryParse(match.Groups["count"].Value, NumberStyles.None,
-                        CultureInfo.InvariantCulture, out count))
-                    count = 0;
-                string id = match.Groups["id"].Value, name = match.Groups["name"].Value;
-                string set = match.Groups["set"].Value, back = match.Groups["back"].Value;
-                card = Find(id, name, set, back);
-                if (card == null && set.Length > 0)
-                    card = Find(id, $"{name} ({set})", "", back);
-            }
+            var match = Line().Match(line);
+            if (match.Groups["count"].Success && !int.TryParse(match.Groups["count"].Value, NumberStyles.None,
+                    CultureInfo.InvariantCulture, out count))
+                count = 0;
+            string id = match.Groups["id"].Value, name = match.Groups["name"].Value;
+            string set = match.Groups["set"].Value, back = match.Groups["back"].Value;
+            var card = Find(id, name, set, back);
+            if (card == null && set.Length > 0)
+                card = Find(id, $"{name} ({set})", "", back);
+            if (card == null && Find("", line, "", "") is { } whole) // such as "7 Wonders"
+                (card, count) = (whole, 1);
 
             if (card == null || count is < 1 or > ushort.MaxValue)
                 warnings.Add($"deck {deckName}: no match for \"{line}\"");

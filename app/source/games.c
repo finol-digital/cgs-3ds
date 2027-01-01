@@ -2,6 +2,8 @@
 
 #include "games.h"
 
+#include "download.h"
+#include "list.h"
 #include "menu.h"
 #include "ui.h"
 
@@ -18,19 +20,49 @@ static struct {
     int focus;
     Scroll scroll;
     bool asking; // whether to delete the game
-} s;
+    bool adding; // the list of ways to add one is open
+    List list;
+    char url[DOWNLOAD_URL];
+} s = {.url = "https://"};
+
+enum { ADD_BROWSE, ADD_URL, ADD_UPDATE, ADD_FIND };
+
+static void add(void)
+{
+    s.adding = true;
+    s.scroll.touching = false;
+    listStart(&s.list, "Add Games", 1);
+    listAdd(&s.list, ADD_BROWSE, "Browse cgs.games");
+    listAdd(&s.list, ADD_URL, "Enter the URL of a game");
+    if (s.focus < menuCount() && *menuUrl(s.focus))
+        listAdd(&s.list, ADD_UPDATE, "Update %s", menuName(s.focus));
+    listAdd(&s.list, ADD_FIND, "Look for new packs on the SD card");
+}
 
 void gamesOpen(void)
 {
     s.focus = menuSelected();
     s.scroll = (Scroll){0};
-    s.asking = false;
+    s.asking = s.adding = false;
+    if (menuCount() == 0)
+        add();
     scrollShow(&s.scroll, s.focus * ROW_H, ROW_H + MARGIN, VIEW_H);
 }
 
 int gamesFocused(void)
 {
     return s.focus;
+}
+
+void gamesFocus(int game)
+{
+    s.focus = game;
+    scrollShow(&s.scroll, s.focus * ROW_H, ROW_H + MARGIN, VIEW_H);
+}
+
+const char *gamesUrl(void)
+{
+    return s.url;
 }
 
 static float hiddenHeight(void)
@@ -47,10 +79,24 @@ static GamesResult ask(void)
     return GAMES_OPEN;
 }
 
-static void refresh(void)
+static GamesResult updateAdding(const Input *input)
 {
-    menuFindGames();
-    gamesOpen();
+    int chosen = listUpdate(&s.list, input);
+    s.adding = chosen == LIST_OPEN;
+    switch (chosen) {
+    case ADD_BROWSE: return GAMES_BROWSE;
+    case ADD_URL:
+        return inputText("URL of a cgs.json, or of a page on cgs.games", s.url, sizeof s.url, false) && *s.url
+                   ? GAMES_DOWNLOAD
+                   : GAMES_OPEN;
+    case ADD_UPDATE: return GAMES_UPDATE;
+    case ADD_FIND:
+        menuFindGames();
+        gamesOpen();
+        s.adding = false;
+        break;
+    }
+    return GAMES_OPEN;
 }
 
 static GamesResult tap(int x, int y)
@@ -59,7 +105,7 @@ static GamesResult tap(int x, int y)
         return x >= BOTTOM_W - 40 ? GAMES_CLOSED : GAMES_OPEN;
     int button = y >= BUTTONS_Y ? x * 3 / BOTTOM_W : -1;
     if (button == 0)
-        refresh();
+        add();
     if (button == 0 || menuCount() == 0)
         return GAMES_OPEN;
     if (button >= 0)
@@ -75,8 +121,6 @@ static GamesResult tap(int x, int y)
 
 GamesResult gamesUpdate(const Input *input)
 {
-    if (input->down & KEY_Y)
-        refresh();
     int count = menuCount();
     if (s.focus >= count) // the last one was deleted
         s.focus = count > 0 ? count - 1 : 0;
@@ -85,8 +129,14 @@ GamesResult gamesUpdate(const Input *input)
         s.asking = answer == ANSWER_NONE;
         return answer == ANSWER_YES ? GAMES_DELETE : GAMES_OPEN;
     }
+    if (s.adding)
+        return updateAdding(input);
     if (input->down & (KEY_B | KEY_START))
         return GAMES_CLOSED;
+    if (input->down & KEY_Y) {
+        add();
+        return GAMES_OPEN;
+    }
     if (count > 0) {
         if (input->down & KEY_A)
             return GAMES_SELECT;
@@ -113,7 +163,7 @@ void gamesDrawTop(void)
     if (s.focus < menuCount())
         menuDrawCover(s.focus);
     C2D_DrawRectSolid(0, 214, 0.5f, TOP_W, SCREEN_H - 214, CLR_PANEL);
-    drawTextCentered("To add games, send packs with CGS Receiver.", TOP_W / 2, 227, 0.45f, CLR_GOLD_DARK);
+    drawTextCentered("Y: add games, or update one", TOP_W / 2, 227, 0.45f, CLR_GOLD_DARK);
 }
 
 void gamesDrawBottom(void)
@@ -142,7 +192,7 @@ void gamesDrawBottom(void)
 
     drawTitleBar("Games Management");
     C2D_DrawRectSolid(0, BUTTONS_Y, 0.5f, BOTTOM_W, SCREEN_H - BUTTONS_Y, CLR_PANEL);
-    static const char *const buttons[] = {"Y: Refresh", "X: Delete", "A: Select"};
+    static const char *const buttons[] = {"Y: Add", "X: Delete", "A: Select"};
     for (int i = 0; i < 3; i++)
         if (count > 0 || i == 0)
             drawButton(buttons[i], i * 107 + 1, BUTTONS_Y + 2, 104, SCREEN_H - BUTTONS_Y - 4, false);
@@ -151,4 +201,6 @@ void gamesDrawBottom(void)
         snprintf(text, sizeof text, "Delete %s?", menuName(s.focus));
         drawQuestion(text, "Its table and your decks are deleted too.");
     }
+    if (s.adding)
+        listDraw(&s.list);
 }

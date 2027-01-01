@@ -116,6 +116,7 @@ typedef struct {
     bool shake, l; // L is held throughout, for the Circle Pad
     const char *text; // typed if this step opens the keyboard
     bool hold; // take the screenshot before the touch ends
+    u16 wait;  // more frames before the screenshot, for downloads
 } Step;
 
 #ifdef SELFTEST_ONLINE
@@ -180,6 +181,39 @@ static const Step s_script[] = {
     {.name = "menu", .keys = KEY_B},
 };
 
+#elif defined(SELFTEST_DOWNLOAD)
+
+// With the three built-in games, and a server that has the API of CGS Games.
+static const Step s_script[] = {
+    {.name = "", .keys = KEY_START},
+    {.name = "games-add", .keys = KEY_Y},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "download-error", .keys = KEY_A, .text = "example.com/none.json", .wait = 300},
+    {.name = "", .keys = KEY_A},
+    {.name = "", .keys = KEY_Y},
+    {.name = "", .keys = KEY_DOWN},
+    {.name = "download-url", .keys = KEY_A, .text = "www.cardgamesimulator.com/games/Mahjong/cgs.json", .wait = 120},
+    {.name = "download-updated", .wait = 900}, // the built-in game
+    {.name = "games-updated", .keys = KEY_A},
+    {.name = "games-add-update", .keys = KEY_Y},
+    {.name = "", .keys = KEY_UP},
+    {.name = "", .keys = KEY_UP},
+    {.name = "", .keys = KEY_A, .wait = 60},
+    {.name = "download-stopped", .keys = KEY_B, .wait = 120},
+    {.name = "", .keys = KEY_Y},
+    {.name = "store", .keys = KEY_A, .wait = 300},
+    {.name = "store-page", .keys = KEY_R},
+    {.name = "", .keys = KEY_L},
+    {.name = "store-tapped", .x = 160, .y = 80},
+    {.name = "", .keys = KEY_UP},
+    {.name = "store-downloading", .keys = KEY_A, .wait = 300},
+    {.name = "store-downloaded", .wait = 3600},
+    {.name = "store-installed", .keys = KEY_A},
+    {.name = "games-downloaded", .keys = KEY_B},
+    {.name = "", .keys = KEY_A},
+    {.name = "explorer-downloaded", .keys = KEY_Y},
+};
+
 #elif !defined(SELFTEST_TABLE)
 
 static const Step s_script[] = {
@@ -192,6 +226,8 @@ static const Step s_script[] = {
     {.name = "games-menu", .keys = KEY_START},
     {.name = "games-focused", .keys = KEY_DOWN},
     {.name = "games-delete", .keys = KEY_X}, // but do not
+    {.name = "", .keys = KEY_B},
+    {.name = "games-add", .keys = KEY_Y},
     {.name = "", .keys = KEY_B},
     {.name = "games-menu-selected", .keys = KEY_A},
     {.name = "", .x = 160, .y = 228}, // the bar
@@ -617,7 +653,7 @@ static void screenshot(gfxScreen_t screen, const char *name)
 
 bool selfTestFrame(void)
 {
-    if (++s_stepFrame < 60 || (imagesBusy() && s_stepFrame < 600))
+    if (++s_stepFrame < 60 + s_script[s_step].wait || (imagesBusy() && s_stepFrame < 600))
         return true;
     // Both framebuffers hold the settled picture by now.
     const char *name = s_script[s_step].name;

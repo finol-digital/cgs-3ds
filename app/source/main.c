@@ -4,6 +4,7 @@
 // (explorer.c) or its decks (editor.c).
 
 #include "decks.h"
+#include "download.h"
 #include "editor.h"
 #include "explorer.h"
 #include "games.h"
@@ -16,9 +17,12 @@
 #include "play.h"
 #include "save.h"
 #include "settings.h"
+#include "store.h"
+#include "text.h"
 #include "ui.h"
 
 #include <malloc.h>
+#include <string.h>
 #include <sys/stat.h>
 
 #ifdef SELFTEST
@@ -39,6 +43,7 @@ typedef struct {
     Screen screen; // of the open game
     bool lobby;    // the Multiplayer menu is open, or was when the game started
     bool managing; // the games, over the main menu or the Cards Explorer
+    bool store;    // adding games, over that
     char decks[MENU_PATH]; // folder of the open game's decks
     Game game;
 } App;
@@ -148,6 +153,69 @@ static void deleteGame(App *app, int game)
         stopManaging(app);
 }
 
+// The pack gets the name of its game. Characters that the SD card does not take are replaced.
+static void packFile(const char *name, char file[MENU_PATH])
+{
+    char base[80];
+    textCopy(base, sizeof base, name, strlen(name));
+    for (char *c = base; *c; c++)
+        if ((unsigned char)*c < ' ' || strchr(" \"*/:<>?\\|.", *c))
+            *c = '-';
+    for (int i = 1; i < 1000; i++) {
+        char path[MENU_PATH];
+        struct stat info;
+        if (i == 1)
+            snprintf(file, MENU_PATH, "%s.cgspack", base);
+        else
+            snprintf(file, MENU_PATH, "%s-%d.cgspack", base, i);
+        snprintf(path, sizeof path, MENU_DIR "/%.200s", file);
+        if (stat(path, &info) != 0)
+            return;
+    }
+}
+
+// Adds the pack that was downloaded. An older one of the same game is replaced, which keeps its decks.
+static const char *installGame(App *app)
+{
+    static GameCover cover;
+    const char *error = gameReadCover(&cover, MENU_DIR "/" DOWNLOAD_FILE, "");
+    if (error)
+        return error;
+    char file[MENU_PATH], path[MENU_PATH];
+    int game = menuFind(cover.id);
+    if (game >= 0) {
+        snprintf(file, sizeof file, "%s", menuFile(game));
+        if (game == menuSelected())
+            closeGame(app);
+    } else {
+        packFile(cover.name, file);
+    }
+    imagesSetSource(NULL, NULL); // which may read from the older one
+    snprintf(path, sizeof path, MENU_DIR "/%.200s", file);
+    remove(path);
+    bool moved = rename(MENU_DIR "/" DOWNLOAD_FILE, path) == 0;
+    menuFindGames();
+    for (int i = 0; i < menuCount(); i++)
+        if (strcmp(menuFile(i), file) == 0)
+            gamesFocus(i);
+    return moved ? NULL : "The SD card cannot be written to";
+}
+
+static void updateStore(App *app, const Input *input)
+{
+    switch (storeUpdate(input)) {
+    case STORE_OPEN:
+        break;
+    case STORE_CLOSED:
+        storeClose();
+        app->store = false;
+        break;
+    case STORE_INSTALL:
+        storeInstalled(installGame(app), menuCount() > 0 ? menuName(gamesFocused()) : "");
+        break;
+    }
+}
+
 static void updateGames(App *app, const Input *input)
 {
     switch (gamesUpdate(input)) {
@@ -161,6 +229,18 @@ static void updateGames(App *app, const Input *input)
         break;
     case GAMES_DELETE:
         deleteGame(app, gamesFocused());
+        break;
+    case GAMES_UPDATE:
+        storeDownload(menuUrl(gamesFocused()), menuName(gamesFocused()));
+        app->store = true;
+        break;
+    case GAMES_BROWSE:
+        storeBrowse();
+        app->store = true;
+        break;
+    case GAMES_DOWNLOAD:
+        storeDownload(gamesUrl(), gamesUrl());
+        app->store = true;
         break;
     }
 }
@@ -256,7 +336,9 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
         inputRead(&input);
         if (input.down & KEY_SELECT)
             app->stats = !app->stats;
-        if (app->managing) {
+        if (app->store) {
+            updateStore(app, &input);
+        } else if (app->managing) {
             updateGames(app, &input);
         } else if (app->open && app->screen == TABLE) {
             if (!playUpdate(&input))
@@ -289,7 +371,9 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 
         C2D_TargetClear(top, CLR_PANEL);
         C2D_SceneBegin(top);
-        if (app->managing)
+        if (app->store)
+            storeDrawTop();
+        else if (app->managing)
             gamesDrawTop();
         else if (app->open && app->screen == TABLE)
             playDrawTop();
@@ -308,7 +392,9 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 
         C2D_TargetClear(bottom, CLR_PANEL);
         C2D_SceneBegin(bottom);
-        if (app->managing)
+        if (app->store)
+            storeDrawBottom();
+        else if (app->managing)
             gamesDrawBottom();
         else if (app->open && app->screen == TABLE)
             playDrawBottom();
@@ -324,6 +410,7 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
         if (!selfTestFrame())
             break;
     }
+    storeClose();
     closeGame(app);
     leaveLobby(app);
 }

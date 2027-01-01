@@ -174,6 +174,19 @@ int menuFind(const char *id)
     return -1;
 }
 
+int menuFindUrl(const char *url)
+{
+    for (int i = 0; i < s_count; i++)
+        if (*url && strcmp(s_games[i].cover.url, url) == 0)
+            return i;
+    return -1;
+}
+
+const char *menuUrl(int game)
+{
+    return s_games[game].cover.url;
+}
+
 const char *menuName(int game)
 {
     return s_games[game].cover.name;
@@ -265,11 +278,8 @@ MenuChoice menuUpdate(const Input *input)
         s_touch.active = false;
         return MENU_GAMES;
     }
-    if (s_count == 0) {
-        if (input->down & KEY_Y) // as in Games Management
-            menuFindGames();
-        return MENU_NONE;
-    }
+    if (s_count == 0) // all there is to do is to add some
+        return input->down & (KEY_A | KEY_Y | KEY_TOUCH) ? MENU_GAMES : MENU_NONE;
 
     MenuChoice choice = updateTouch(input);
     if (!s_touch.active) {
@@ -325,8 +335,8 @@ void menuDrawTop(void)
     drawBackground(TOP_W, 0, SCREEN_H);
     if (s_count == 0) {
         drawText("Card Game Simulator", 20, 20, 0.9f, CLR_GOLD, 0);
-        drawText("No games found. Send a game pack with CGS Receiver, or copy it to the cgs-3ds "
-                 "folder on the SD card. Then press Y.",
+        drawText("No games found. Press A to download one. You can also send a game pack with CGS Receiver, or copy "
+                 "it to the cgs-3ds folder on the SD card.",
                  20, 70, 0.6f, CLR_TEXT, TOP_W - 40);
     } else {
         menuDrawCover(s_selected);
@@ -364,8 +374,10 @@ static void drawCard(int game, float position)
 void menuDrawBottom(void)
 {
     drawBackground(BOTTOM_W, 0, SCREEN_H);
-    if (s_count == 0)
+    if (s_count == 0) {
+        drawButton("A: Add games", 60, 102, BOTTOM_W - 120, 36, true);
         return;
+    }
 
     if (s_count == 1) {
         drawCard(0, 0);
