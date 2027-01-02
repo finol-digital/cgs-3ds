@@ -25,7 +25,7 @@ static struct {
     char url[DOWNLOAD_URL];
 } s = {.url = "https://"};
 
-enum { ADD_BROWSE, ADD_URL, ADD_UPDATE, ADD_FIND };
+enum { ADD_BROWSE, ADD_URL, ADD_FIND };
 
 static void add(void)
 {
@@ -34,8 +34,6 @@ static void add(void)
     listStart(&s.list, "Add Games", 1);
     listAdd(&s.list, ADD_BROWSE, "Browse cgs.games");
     listAdd(&s.list, ADD_URL, "Enter the URL of a game");
-    if (s.focus < menuCount() && *menuUrl(s.focus))
-        listAdd(&s.list, ADD_UPDATE, "Update %s", menuName(s.focus));
     listAdd(&s.list, ADD_FIND, "Look for new packs on the SD card");
 }
 
@@ -79,6 +77,12 @@ static GamesResult ask(void)
     return GAMES_OPEN;
 }
 
+// Only if it is known where the game came from.
+static bool canUpdate(void)
+{
+    return s.focus < menuCount() && *menuUrl(s.focus);
+}
+
 static GamesResult updateAdding(const Input *input)
 {
     int chosen = listUpdate(&s.list, input);
@@ -89,7 +93,6 @@ static GamesResult updateAdding(const Input *input)
         return inputText("URL of a cgs.json, or of a page on cgs.games", s.url, sizeof s.url, false) && *s.url
                    ? GAMES_DOWNLOAD
                    : GAMES_OPEN;
-    case ADD_UPDATE: return GAMES_UPDATE;
     case ADD_FIND:
         menuFindGames();
         gamesOpen();
@@ -101,15 +104,20 @@ static GamesResult updateAdding(const Input *input)
 
 static GamesResult tap(int x, int y)
 {
-    if (y < TITLE_H)
-        return x >= BOTTOM_W - 40 ? GAMES_CLOSED : GAMES_OPEN;
+    if (y < TITLE_H) {
+        if (x < TITLE_BUTTON_W)
+            return GAMES_CLOSED;
+        return x >= BOTTOM_W - TITLE_BUTTON_W && menuCount() > 0 ? ask() : GAMES_OPEN;
+    }
     int button = y >= BUTTONS_Y ? x * 3 / BOTTOM_W : -1;
     if (button == 0)
         add();
     if (button == 0 || menuCount() == 0)
         return GAMES_OPEN;
-    if (button >= 0)
-        return button == 1 ? ask() : GAMES_SELECT;
+    if (button == 1)
+        return canUpdate() ? GAMES_UPDATE : GAMES_OPEN;
+    if (button == 2)
+        return GAMES_SELECT;
     int row = floorf((y - TITLE_H - MARGIN / 2 + s.scroll.position) / ROW_H);
     if (row < 0 || row >= menuCount())
         return GAMES_OPEN;
@@ -140,8 +148,10 @@ GamesResult gamesUpdate(const Input *input)
     if (count > 0) {
         if (input->down & KEY_A)
             return GAMES_SELECT;
-        if (input->down & KEY_X)
+        if (input->down & KEY_R)
             return ask();
+        if ((input->down & KEY_X) && canUpdate())
+            return GAMES_UPDATE;
         int before = s.focus;
         if (input->repeat & KEY_DOWN)
             s.focus = (s.focus + 1) % count;
@@ -163,7 +173,7 @@ void gamesDrawTop(void)
     if (s.focus < menuCount())
         menuDrawCover(s.focus);
     C2D_DrawRectSolid(0, 214, 0.5f, TOP_W, SCREEN_H - 214, CLR_PANEL);
-    drawTextCentered("Y: add games, or update one", TOP_W / 2, 227, 0.45f, CLR_GOLD_DARK);
+    drawTextCentered("Y: add games   X: update   R: delete", TOP_W / 2, 227, 0.45f, CLR_GOLD_DARK);
 }
 
 void gamesDrawBottom(void)
@@ -190,12 +200,16 @@ void gamesDrawBottom(void)
                           CLR_MAROON);
     }
 
-    drawTitleBar("Games Management");
+    drawTitleBarDelete("Games Management", count > 0);
     C2D_DrawRectSolid(0, BUTTONS_Y, 0.5f, BOTTOM_W, SCREEN_H - BUTTONS_Y, CLR_PANEL);
-    static const char *const buttons[] = {"Y: Add", "X: Delete", "A: Select"};
-    for (int i = 0; i < 3; i++)
-        if (count > 0 || i == 0)
-            drawButton(buttons[i], i * 107 + 1, BUTTONS_Y + 2, 104, SCREEN_H - BUTTONS_Y - 4, false);
+    static const char *const buttons[] = {"Y: Add", "X: Update", "A: Select"};
+    for (int i = 0; i < (count > 0 ? 3 : 1); i++) {
+        float x = i * 107 + 1, y = BUTTONS_Y + 2, height = SCREEN_H - BUTTONS_Y - 4;
+        if (i == 1 && !canUpdate())
+            drawDisabledButton(buttons[i], x, y, 104, height);
+        else
+            drawButton(buttons[i], x, y, 104, height, false);
+    }
     if (s.asking) {
         char text[GAME_TEXT + 16];
         snprintf(text, sizeof text, "Delete %s?", menuName(s.focus));

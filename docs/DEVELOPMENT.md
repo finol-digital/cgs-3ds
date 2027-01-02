@@ -178,8 +178,10 @@ card plays it, **X** opens the [Deck Editor](#deck-editor), and **Y** the [Cards
 Management. To exit, use the **HOME** button.
 
 Games Management lists the games, here and in the Cards Explorer. **A** switches to a game, **Y**
-[adds games](#adding-games), and **X** deletes a game's pack, saved table and your decks for it from the SD card,
-after asking.
+[adds games](#adding-games), and **X** updates the focused game: it downloads it again, which needs Wi-Fi, and keeps
+your decks for it. **X** is gray if it is not known where the game came from. **R** or the trash can at the top right
+deletes a game's pack, saved table and your decks for it from the SD card, after asking. **B** or its button at the
+top left goes back.
 
 ### The table
 
@@ -311,14 +313,13 @@ Packs converted before 2026-12-31 lack two settings which some games use for dec
 
 ## Adding games
 
-**Y** in Games Management has these choices. The first three need Wi-Fi.
+**Y** in Games Management has these choices. The first two need Wi-Fi.
 
 - **Browse cgs.games** lists the newest 100 public games of [CGS Games](https://cgs.games) by name. **A** downloads one.
   **L** and **R** skip a page. The top screen shows the banner of the focused game.
 - **Enter the URL of a game** takes the `autoUpdateUrl` of any game: the address of a `cgs.json` anywhere on the
   web, which is the URL that CGS asks for too. `https://` can be left out. The page of a game on
   cgs.games works as well, also for private games.
-- **Update** downloads the focused game again, if it is known where it came from. Your decks for it are kept.
 - **Look for new packs on the SD card**, for those copied to it while the app is running.
 
 CGS Games converts the game for the console, which can take a minute. Then the images follow, a few per second. So

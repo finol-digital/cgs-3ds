@@ -51,6 +51,10 @@ void drawDisabledButton(const char *text, float x, float y, float width, float h
 #define TITLE_H 26
 void drawTitleBar(const char *title);
 
+// The same, but the button to close it is at the left, and the one at the right has a trash can, for R.
+#define TITLE_BUTTON_W 46 // where they can be touched
+void drawTitleBarDelete(const char *title, bool canDelete);
+
 // With an arrow to the left.
 void drawBackButton(float x, float y, float width, float height);
 

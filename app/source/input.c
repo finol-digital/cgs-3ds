@@ -201,10 +201,7 @@ static const Step s_script[] = {
     {.name = "download-url", .keys = KEY_A, .text = "www.cardgamesimulator.com/games/Mahjong/cgs.json", .wait = 120},
     {.name = "download-updated", .wait = 900}, // the built-in game
     {.name = "games-updated", .keys = KEY_A},
-    {.name = "games-add-update", .keys = KEY_Y},
-    {.name = "", .keys = KEY_UP},
-    {.name = "", .keys = KEY_UP},
-    {.name = "", .keys = KEY_A, .wait = 60},
+    {.name = "games-update", .keys = KEY_X, .wait = 60},
     {.name = "download-stopped", .keys = KEY_B, .wait = 120},
     {.name = "", .keys = KEY_Y},
     {.name = "store", .keys = KEY_A, .wait = 300},
@@ -231,8 +228,13 @@ static const Step s_script[] = {
     {.name = "menu-first", .x = 30, .y = 80},
     {.name = "games-menu", .keys = KEY_START},
     {.name = "games-focused", .keys = KEY_DOWN},
-    {.name = "games-delete", .keys = KEY_X}, // but do not
+    {.name = "games-delete", .keys = KEY_R}, // but do not
     {.name = "", .keys = KEY_B},
+    {.name = "games-delete-tapped", .x = 300, .y = 12},
+    {.name = "", .keys = KEY_B},
+    {.name = "games-back-tapped", .x = 20, .y = 12},
+    {.name = "", .keys = KEY_START},
+    {.name = "", .keys = KEY_DOWN},
     {.name = "games-add", .keys = KEY_Y},
     {.name = "", .keys = KEY_B},
     {.name = "games-menu-selected", .keys = KEY_A},
