@@ -54,11 +54,9 @@ void cardViewUpdate(CardView *view, const Input *input)
     view->textY = fmaxf(0, fminf(view->textHidden, view->textY - stick));
 }
 
-static float drawLine(const char *label, const char *value, float x, float y, float width)
+static float drawLine(const char *name, const char *value, float x, float y, float width)
 {
-    static char line[2048];
-    snprintf(line, sizeof line, "%s: %s", label, value);
-    return drawText(line, x, y, 0.48f, CLR_TEXT, width) + 1;
+    return drawProperty(name, value, x, y, 0.48f, width) + 1;
 }
 
 static void drawDetails(CardView *view, const char *backName, float x, const char *hints)

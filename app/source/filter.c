@@ -437,7 +437,7 @@ static void drawWidget(const Widget *widget, bool focused)
     if (widget->first)
         drawLabel(widget, y);
     if (focused)
-        C2D_DrawRectSolid(x - 2, y - 2, 0.5f, width + 4, WIDGET_H + 4, CLR_SELECTED);
+        C2D_DrawRectSolid(x - 2, y - 2, 0.5f, width + 4, WIDGET_H + 4, CLR_ACCENT);
     float centerY = y + WIDGET_H / 2;
     if (isButton(widget)) {
         bool on = isOn(widget);
@@ -487,7 +487,7 @@ void filterDrawTop(void)
     float y = drawText(s.game->name, 20, 16, 0.7f, CLR_GOLD, TOP_W - 40) + 12;
     drawText(query[0] ? query : "No filters: all cards are shown.", 20, y, 0.55f, CLR_TEXT, TOP_W - 40);
     if (!settingsHasFont())
-        drawText("This console has no font for that language.", 20, 190, 0.5f, CLR_SELECTED, 0);
+        drawText("This console has no font for that language.", 20, 190, 0.5f, CLR_ACCENT, 0);
     C2D_DrawRectSolid(0, 214, 0.5f, TOP_W, SCREEN_H - 214, CLR_PANEL);
     drawTextCentered("A: change   X: clear   Y: search   B: close", TOP_W / 2, 227, 0.45f, CLR_GOLD_DARK);
 }

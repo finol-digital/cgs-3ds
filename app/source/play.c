@@ -1805,7 +1805,7 @@ static void drawNotice(void)
         return;
     float size = fmaxf(0.38f, fminf(0.5f, (TOP_W - 16) / textWidth(g_play.notice, 1)));
     C2D_DrawRectSolid(0, 0, 0.5f, TOP_W, 24, C2D_Color32(0, 0, 0, 0xD0));
-    drawTextFit(g_play.notice, 8, 12, size, CLR_SELECTED, TOP_W - 16);
+    drawTextFit(g_play.notice, 8, 12, size, CLR_ACCENT, TOP_W - 16);
 }
 
 void playDrawTop(void)

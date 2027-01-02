@@ -13,7 +13,6 @@
 #define CLR_MAT COLOR(0x2D, 0x34, 0x3E)
 #define CLR_MAT_BORDER COLOR(0xD6, 0x7D, 0x3E)
 #define MAT_CELLS 73 // half a cell on each side is border
-#define CLR_PLAYABLE COLOR(0x05, 0x80, 0x66) // what is selected, as in CGS
 #define CLR_EDGE COLOR(0x20, 0x20, 0x20)
 #define HAND_IMAGES 40 // leaves half of the loaded images for the table
 #define PRELOAD_IMAGES 16
@@ -125,7 +124,7 @@ static void drawZones(int target)
         const GameZone *zone = &g_play.game->zones[i];
         float x, y, width = zone->width * g_play.scale, height = zone->height * g_play.scale;
         playToScreen(zone->x, zone->y, &x, &y);
-        drawFrame(x, y, width, height, zone->rotation + g_play.angle, ZONE_FILL, i == target ? CLR_SELECTED : ZONE_EDGE);
+        drawFrame(x, y, width, height, zone->rotation + g_play.angle, ZONE_FILL, i == target ? CLR_ACCENT : ZONE_EDGE);
         char text[GAME_TEXT + 16];
         int count = 0, sum = zone->kind == ZONE_DICE ? tableSum(table, i, &count) : 0;
         snprintf(text, sizeof text, "%s", zone->title[0] ? zone->title : zone->kind == ZONE_DICE ? "Dice" : "");
@@ -142,7 +141,8 @@ static void drawZones(int target)
     }
 }
 
-static void drawStack(int index, bool selected)
+// A target is where the dragged cards would be dropped.
+static void drawStack(int index, bool selected, bool target)
 {
     const TableStack *stack = &table->stacks[index];
     const TableCard *top = &table->cards[stack->top];
@@ -159,8 +159,8 @@ static void drawStack(int index, bool selected)
     for (int i = stack->count > 3 ? 2 : stack->count > 1 ? 1 : 0; i > 0; i--)
         drawRotatedRect(x + i * 2, y + i * 2, width, height, rotation,
                         i == 1 ? COLOR(0xD0, 0xD0, 0xD0) : COLOR(0x90, 0x90, 0x90));
-    drawRotatedRect(x, y, width + (selected ? 6 : 2), height + (selected ? 6 : 2), rotation,
-                    !selected ? CLR_EDGE : g_play.dragging ? CLR_SELECTED : CLR_PLAYABLE); // or where it would be dropped
+    drawRotatedRect(x, y, width + (selected || target ? 6 : 2), height + (selected || target ? 6 : 2), rotation,
+                    target ? CLR_ACCENT : selected ? CLR_SELECTED : CLR_EDGE);
     if (!drawImageRotated(top->faceUp ? frontOf(top) : backOf(top), IMAGE_THUMB, x, y, width, height, rotation))
         drawRotatedRect(x, y, width, height, rotation, CLR_BLANK);
     if (stack->count > 1)
@@ -202,7 +202,7 @@ static void drawItemHere(const TableItem *item, bool selected)
     int value = item->value;
     if (item->sides && playIsRolling(item->id))
         value = 1 + (g_play.rollFrames / 4 * 7 + item->value) % item->sides;
-    u32 border = selected ? CLR_PLAYABLE : CLR_EDGE, color = colors[item->color];
+    u32 border = selected ? CLR_SELECTED : CLR_EDGE, color = colors[item->color];
     u32 ink = item->color == TABLE_WHITE ? COLOR(0, 0, 0) : CLR_TEXT;
     if (item->sides) {
         C2D_DrawRectSolid(-half, -half, 0.5f, 2 * half, 2 * half, border);
@@ -256,7 +256,7 @@ static void drawRowCard(const TableCard *card, float x, float y, bool selected, 
     float border = selected ? 2 : 1, width = g_play.handW, height = g_play.handH;
     x = floorf(x);
     C2D_DrawRectSolid(x - border, y - border, 0.5f, width + 2 * border, height + 2 * border,
-                      selected ? CLR_PLAYABLE : CLR_EDGE);
+                      selected ? CLR_SELECTED : CLR_EDGE);
     if (!load || !drawImage(frontOf(card), IMAGE_THUMB, x, y, width, height))
         C2D_DrawRectSolid(x, y, 0.5f, width, height, CLR_BLANK);
 }
@@ -285,7 +285,7 @@ static void drawHand(void)
         // Where the card will go.
         int gap = playHandGap(g_play.touchX);
         float x = hand->count == 0 ? BOTTOM_W / 2 : gap < hand->count ? playHandX(gap) - 2 : playHandX(gap - 1) + g_play.handW + 2;
-        C2D_DrawRectSolid(x - 1, top + 2, 0.5f, 3, HAND_H - 4, CLR_SELECTED);
+        C2D_DrawRectSolid(x - 1, top + 2, 0.5f, 3, HAND_H - 4, CLR_ACCENT);
     }
 }
 
@@ -316,7 +316,7 @@ static void drawViewer(void)
         C2D_DrawRectSolid((BOTTOM_W - bar) * g_play.viewerScroll / hidden, BAR_H + VIEWER_H - 4, 0.5f, bar, 3, CLR_GOLD_DARK);
     }
     if (isMoving() && playAreaAt(g_play.touchX, g_play.touchY) == AREA_VIEWER)
-        C2D_DrawRectSolid(playViewerX(playViewerGap(g_play.touchX)) - 2, BAR_H + 12, 0.5f, 3, VIEWER_H - 16, CLR_SELECTED);
+        C2D_DrawRectSolid(playViewerX(playViewerGap(g_play.touchX)) - 2, BAR_H + 12, 0.5f, 3, VIEWER_H - 16, CLR_ACCENT);
 }
 
 // --- Bars ---
@@ -328,7 +328,7 @@ static void drawDeckTab(float top, bool over)
     int deck = tableDeck(table);
     u32 color = over ? COLOR(0, 0, 0) : CLR_GOLD;
     char count[8] = "";
-    C2D_DrawRectSolid(x + 3, top + 1, 0.5f, width - 6, TABS_H - 2, over ? CLR_SELECTED : CLR_GOLD_DARK);
+    C2D_DrawRectSolid(x + 3, top + 1, 0.5f, width - 6, TABS_H - 2, over ? CLR_ACCENT : CLR_GOLD_DARK);
     if (!over)
         C2D_DrawRectSolid(x + 4, top + 2, 0.5f, width - 8, TABS_H - 4, CLR_PANEL);
     float right = x + width - 9;
@@ -356,13 +356,13 @@ static void drawTabs(void)
         snprintf(text, sizeof text, table->handCount == 1 ? "Hand: %d" : "%d: %d",
                  table->handCount == 1 ? table->hands[0].count : tab + 1, table->hands[tab].count);
         C2D_DrawRectSolid(x + 1, top + 1, 0.5f, width - 2, TABS_H - (current ? 1 : 3),
-                          tab == over ? CLR_SELECTED : current ? CLR_BAR : CLR_MAROON_DARK);
+                          tab == over ? CLR_ACCENT : current ? CLR_BAR : CLR_MAROON_DARK);
         drawTextCentered(text, x + width / 2, middle, fminf(0.42f, (width - 4) / textWidth(text, 1)),
                          tab == over ? COLOR(0, 0, 0) : current ? CLR_TEXT : CLR_GOLD_DARK);
     }
     float x = playTabX(TAB_ADD, &width);
     if (width > 0) {
-        C2D_DrawRectSolid(x + 1, top + 1, 0.5f, width - 2, TABS_H - 3, over == TAB_ADD ? CLR_SELECTED : CLR_MAROON_DARK);
+        C2D_DrawRectSolid(x + 1, top + 1, 0.5f, width - 2, TABS_H - 3, over == TAB_ADD ? CLR_ACCENT : CLR_MAROON_DARK);
         drawTextCentered("+", x + width / 2, middle, 0.5f, CLR_GOLD_DARK);
     }
     drawDeckTab(top, over == TAB_DECK);
@@ -413,19 +413,19 @@ void playDrawTable(void)
     int selected = playSelectedStack();
     for (int i = 0; i < table->stackCount; i++)
         if (i != moving)
-            drawStack(i, moving < 0 ? i == selected : target.kind == ON_STACK && target.index == i);
+            drawStack(i, moving < 0 && i == selected, target.kind == ON_STACK && target.index == i);
     drawNames();
     for (int i = 0; i < table->itemCount; i++)
         drawItem(i);
     playDrawHolders();
     if (g_play.holding && !g_play.dragging)
-        drawTextCentered("Drag to move the whole stack", BOTTOM_W / 2, playTableBottom() - 10, 0.45f, CLR_SELECTED);
+        drawTextCentered("Drag to move the whole stack", BOTTOM_W / 2, playTableBottom() - 10, 0.45f, CLR_ACCENT);
     if (!g_play.handHidden)
         drawHand();
     drawTabs();
     drawViewer();
     if (moving >= 0)
-        drawStack(moving, false);
+        drawStack(moving, true, false);
     drawBar();
 }
 
@@ -441,7 +441,7 @@ static void drawOverview(void)
         return;
     }
     snprintf(text, sizeof text, "%s: %d point%s", g_settings.playerName, table->points, table->points == 1 ? "" : "s");
-    drawTextFit(text, 20, y + 10, 0.6f, CLR_SELECTED, TOP_W - 40);
+    drawTextFit(text, 20, y + 10, 0.6f, CLR_ACCENT, TOP_W - 40);
     y += 26;
     for (int i = 0; i < table->handCount; i++) {
         int count = table->hands[i].count;
@@ -502,7 +502,7 @@ void playDrawClose(void)
         char text[TABLE_NAME + 16];
         const char *name = tableName(table, place.index);
         snprintf(text, sizeof text, "%s: %d cards", *name ? name : "Stack", count);
-        drawTextFit(text, textX, shown ? 154 : 42, 0.45f, CLR_SELECTED, TOP_W - textX - 6);
+        drawTextFit(text, textX, shown ? 154 : 42, 0.45f, CLR_ACCENT, TOP_W - textX - 6);
     }
 
     const char *help;

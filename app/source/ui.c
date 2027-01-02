@@ -101,7 +101,7 @@ void drawBackground(float width, float top, float height)
 
 void drawButton(const char *text, float x, float y, float width, float height, bool focused)
 {
-    C2D_DrawRectSolid(x, y, 0.5f, width, height, focused ? CLR_SELECTED : CLR_GOLD_DARK);
+    C2D_DrawRectSolid(x, y, 0.5f, width, height, focused ? CLR_ACCENT : CLR_GOLD_DARK);
     float edge = focused ? 2 : 1;
     C2D_DrawRectangle(x + edge, y + edge, 0.5f, width - 2 * edge, height - 2 * edge, CLR_MAROON, CLR_MAROON,
                       CLR_MAROON_DARK, CLR_MAROON_DARK);
@@ -148,7 +148,7 @@ float textWidth(const char *text, float size)
 }
 
 // Breaks lines at spaces, or inside words that are too long for a line.
-static const char *wrapText(const char *text, float size, float maxWidth)
+static char *wrapText(const char *text, float size, float maxWidth)
 {
     static char out[WRAP_TEXT];
     size_t length = 0, lineStart = 0, lastSpace = 0; // lastSpace is 0 if the line has none
@@ -202,6 +202,41 @@ float drawText(const char *text, float x, float y, float size, u32 color, float 
     C2D_DrawText(&parsed, C2D_WithColor, x, y, 0.5f, size, size, color);
     C2D_TextGetDimensions(&parsed, size, size, NULL, &height);
     return y + height;
+}
+
+float drawProperty(const char *name, const char *value, float x, float y, float size, float wrap)
+{
+    static char line[WRAP_TEXT];
+    snprintf(line, sizeof line, "%s: %s", name, value);
+    char *text = wrapText(line, size, wrap - 1); // bold is a bit wider
+    // Find the end of the name again, as wrapping may have added line breaks to it.
+    size_t end = 0, length = strlen(name) + 1;
+    for (size_t i = 0; i < length && text[end]; end++)
+        if (text[end] == line[i] || line[i] == ' ')
+            i++;
+    bool sameLine = text[end] == ' ';
+    value = text[end] ? text + end + 1 : "";
+    text[end] = '\0';
+
+    // The font has no bold, so draw it twice.
+    drawText(text, x + 0.6f, y, size, CLR_GOLD, 0);
+    float bottom = drawText(text, x, y, size, CLR_GOLD, 0);
+    if (!*value)
+        return bottom;
+    if (!sameLine)
+        return drawText(value, x, bottom, size, CLR_TEXT, 0);
+
+    // The value starts next to the last line of the name, and its other lines are below.
+    const char *last = strrchr(text, '\n');
+    last = last ? last + 1 : text;
+    char *rest = strchr(text + end + 1, '\n');
+    if (rest)
+        *rest++ = '\0';
+    int lines = 1;
+    for (const char *c = text; *c; c++)
+        lines += *c == '\n';
+    drawText(value, x + textWidth(last, size) + textWidth(" ", size) + 1, bottom - (bottom - y) / lines, size, CLR_TEXT, 0);
+    return rest && *rest ? drawText(rest, x, bottom, size, CLR_TEXT, 0) : bottom;
 }
 
 void drawTextFit(const char *text, float x, float centerY, float size, u32 color, float maxWidth)
@@ -285,8 +320,7 @@ void drawCardDetails(const Game *game, const PackCard *card, float x, float bott
         const char *value = packPropertyText(pack, card, i);
         if (!*value)
             continue;
-        y = drawText(game->properties[i].display, x, y, 0.4f, CLR_DIM, 0);
-        y = drawText(value, x, y - 2, 0.5f, CLR_TEXT, width) + 2;
+        y = drawProperty(game->properties[i].display, value, x, y, 0.48f, width) + 1;
     }
 }
 

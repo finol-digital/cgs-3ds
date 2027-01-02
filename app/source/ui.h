@@ -16,8 +16,9 @@
 #define CLR_BAR COLOR(0x24, 0x15, 0x0D)
 #define CLR_TEXT COLOR(0xFF, 0xFF, 0xFF)
 #define CLR_DIM COLOR(0xD2, 0xC6, 0xBA)
-#define CLR_SELECTED COLOR(0xFF, 0xC1, 0x07)
+#define CLR_ACCENT COLOR(0xFF, 0xC1, 0x07) // the focused button, or where something would be dropped
 // The colors of CGS
+#define CLR_SELECTED COLOR(0x05, 0x80, 0x66) // around the selected card, die or counter
 #define CLR_PANEL COLOR(0x0C, 0x06, 0x04)
 #define CLR_FIELD COLOR(0xF5, 0xF5, 0xF5)
 #define CLR_FIELD_TEXT COLOR(0x22, 0x22, 0x22)
@@ -57,6 +58,9 @@ float textWidth(const char *text, float size);
 
 // Wraps lines if wrap > 0. Returns the y position below the text.
 float drawText(const char *text, float x, float y, float size, u32 color, float wrap);
+
+// "Name: value" with wrapped lines and the name in bold gold. Returns the y position below the text.
+float drawProperty(const char *name, const char *value, float x, float y, float size, float wrap);
 
 void drawTextCentered(const char *text, float centerX, float centerY, float size, u32 color);
 

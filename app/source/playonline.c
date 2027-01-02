@@ -139,7 +139,7 @@ static void drawHolder(const char *name, float x, float y)
     if (y < BAR_H - 6 || y > playTableBottom() + 6)
         return;
     x = fmaxf(width / 2 + 4, fminf(x, BOTTOM_W - width / 2 - 4));
-    C2D_DrawRectSolid(x - width / 2 - 3, y - 7, 0.5f, width + 6, 14, CLR_SELECTED);
+    C2D_DrawRectSolid(x - width / 2 - 3, y - 7, 0.5f, width + 6, 14, CLR_ACCENT);
     drawTextFit(name, x - width / 2, y, size, COLOR(0, 0, 0), 90);
 }
 
@@ -171,7 +171,7 @@ void playDrawPlayers(float y)
         // One's own values are known sooner.
         int points = own ? table->points : player->points;
         int cards = own ? table->hands[table->currentHand].count : player->hand;
-        u32 color = own ? CLR_SELECTED : CLR_TEXT;
+        u32 color = own ? CLR_ACCENT : CLR_TEXT;
         snprintf(text, sizeof text, "%d. %s%s", player->seat, own ? g_settings.playerName : player->name,
                  player->seat == 1 ? " (host)" : "");
         drawTextFit(text, 20, y + 7, 0.48f, color, 190);

@@ -756,9 +756,9 @@ static void drawDragged(void)
     float x, y;
     cardPosition(gapAt(s.touchX, s.touchY), &x, &y);
     if (s_columns)
-        C2D_DrawRectSolid(x, y - 2, 0.5f, s.cardW, 3, CLR_SELECTED);
+        C2D_DrawRectSolid(x, y - 2, 0.5f, s.cardW, 3, CLR_ACCENT);
     else
-        C2D_DrawRectSolid(x - 2, y, 0.5f, 3, s.cardH, CLR_SELECTED);
+        C2D_DrawRectSolid(x - 2, y, 0.5f, 3, s.cardH, CLR_ACCENT);
 }
 
 static void drawTop(void)
