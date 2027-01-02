@@ -48,8 +48,6 @@ void cardViewFlip(CardView *view)
 
 void cardViewUpdate(CardView *view, const Input *input)
 {
-    if (input->down & (KEY_CPAD_LEFT | KEY_CPAD_RIGHT))
-        cardViewFlip(view);
     float stick = abs(input->circle.dy) > 20 ? input->circle.dy / 20.0f : 0;
     view->textY = fmaxf(0, fminf(view->textHidden, view->textY - stick));
 }

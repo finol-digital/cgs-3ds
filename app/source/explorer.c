@@ -227,7 +227,7 @@ void explorerDrawTop(void)
     }
     cardViewShow(&s.view, s.game, s.finder.cards[s.selected]);
     cardViewDraw(&s.view, s.picking ? "A: take this card   START: take all\nY: search   X: filter   B: back"
-                                    : "A or Circle Pad: flip\nY: search   X: filter   START: games");
+                                    : "A: flip   Circle Pad: scroll\nY: search   X: filter   START: games");
 }
 
 // --- Bottom screen ---

@@ -693,8 +693,8 @@ void editorDrawTop(void)
         u32 card = s.dragging ? s.dragCard : selectedCard();
         if (card != PACK_NONE) {
             cardViewShow(&s.view, s.game, card);
-            cardViewDraw(&s.view, s.inDeck ? "A: remove   Y: search   X: filter\nCircle Pad: flip   START: menu"
-                                           : "A: add   Y: search   X: filter\nCircle Pad: flip   START: menu");
+            cardViewDraw(&s.view, s.inDeck ? "A: remove   Y: search   X: filter\nCircle Pad: scroll   START: menu"
+                                           : "A: add   Y: search   X: filter\nCircle Pad: scroll   START: menu");
         } else {
             drawText("No cards found", 20, 20, 0.7f, CLR_GOLD, 0);
             drawText("Y: search   X: filter   START: menu   B: main menu", 20, 212, 0.5f, CLR_GOLD_DARK, 0);
