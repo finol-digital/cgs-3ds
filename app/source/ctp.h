@@ -92,7 +92,7 @@ typedef struct {
     TableItem item;
     uint32_t boards;
     int count;
-    TableCard cards[TABLE_MAX_CARDS]; // from the top; only card and faceUp
+    TableCard cards[TABLE_MAX_CARDS]; // from the top; only card, and faceUp of the first
 } CtpChange;
 
 // What a list of changes touches, and where stacks went. Big enough for any.

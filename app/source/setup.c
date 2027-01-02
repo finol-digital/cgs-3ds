@@ -194,7 +194,7 @@ void setupPlay(const Setup *setup, Table *table)
             continue;
         TablePlace to = {.kind = ON_TABLE, .x = play->play->x, .y = play->play->y, .rotation = play->play->rotation};
         TablePlace now = tableMove(table, (TablePlace){.index = stack, .position = position}, to);
-        table->cards[tableCardAt(table, now)].faceUp = true;
+        table->stacks[now.index].faceUp = true;
         tableDrop(table, now.index); // into a zone, if there is one
     }
 }

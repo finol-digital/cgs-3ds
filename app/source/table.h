@@ -27,12 +27,13 @@ enum { TABLE_WHITE, TABLE_RED, TABLE_GREEN, TABLE_BLUE, TABLE_GRAY, TABLE_COLORS
 typedef struct {
     uint32_t card; // in the pack
     int16_t below; // next card down in the stack, or -1
-    bool faceUp;
+    bool faceUp;   // in a hand. In a stack, that of the stack counts
 } TableCard;
 
 typedef struct {
     float x, y, rotation;
     int16_t top, count;
+    bool faceUp;  // whether its top card is, whichever that is
     int16_t zone; // the row or column the card lies in, or -1. Those have one card each
     int16_t name; // in names, or -1
     uint32_t id;
@@ -96,8 +97,6 @@ const char *tableName(const Table *table, int stack); // "" if it has none
 void tableSetName(Table *table, int stack, const char *name);
 
 void tableShuffle(Table *table, int stack);
-void tableFlipTop(Table *table, int stack);
-void tableFlipAll(Table *table, int stack); // the whole stack, so its bottom card ends up on top
 void tableRotate(Table *table, int stack, float degrees);
 void tableTap(Table *table, int stack, float degrees); // or straight again
 
@@ -112,6 +111,10 @@ typedef struct {
 
 // The card at a place ON_STACK or IN_HAND, as an index of table->cards.
 int tableCardAt(const Table *table, TablePlace place);
+
+// Whether the card at such a place is face up. All cards of a stack are as the stack is, so flipping one flips it.
+bool tableFaceUp(const Table *table, TablePlace place);
+void tableFlip(Table *table, TablePlace place);
 
 // Cards take the face of the stack they are put on, or the one a zone asks for. They are turned face up when
 // they come into a hand, but stay as they are from one hand to another. Stacks without cards are
@@ -129,7 +132,7 @@ int tableRaise(Table *table, int stack);
 
 // Moves a stack to just above another one, or below all if that is -1.
 void tablePutAbove(Table *table, int stack, int below);
-// Replaces the cards of a stack; of the given ones only the card and its face count. Returns false if they do not fit.
+// Replaces the cards of a stack; of the given ones only the card counts, and the face of the first one. Returns false if they do not fit.
 bool tableSetCards(Table *table, int stack, const TableCard *cards, int count);
 // Adds a stack above all others as it is, but with these cards. Returns false if there is no room.
 bool tableAddStack(Table *table, const TableStack *stack, const TableCard *cards, int count);

@@ -93,7 +93,7 @@ The kind is a `u8`. A color is white, red, green, blue or gray, from 0. The part
 A stack that is new has all of them. In a zone, there are only single cards. Where they lie follows from their order, so
 their place may be different for each player.
 
-A card is a `u16`. Bit 15 is set if it is face up. The rest is its number: each direction of a connection numbers cards from 0
+A card is a `u16`. Bit 15 is set if it is face up, which is the same for all cards of a stack; if not, the first one counts. The rest is its number: each direction of a connection numbers cards from 0
 as they first appear. For one that has not appeared yet, the rest is 0x7FFF and the card's id in the game follows as `str`.
 
 Face-down cards are sent like all others, so a changed client could look at them. This is the same in CGS. Only

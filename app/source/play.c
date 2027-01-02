@@ -3,7 +3,6 @@
 #include "play.h"
 
 #include "deckload.h"
-#include "decktext.h"
 #include "explorer.h"
 #include "online.h"
 #include "playview.h"
@@ -13,7 +12,6 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #define DRAG_DISTANCE 5
 #define DOUBLE_TAP_FRAMES 24
@@ -26,7 +24,7 @@
 
 // What can be done, by buttons in the bar, in lists or in the menu
 enum {
-    DRAW, DEAL, VIEW, FLIP, FLIP_ALL, SHUFFLE, ROTATE, TAP, MOVE, MOVE_ALL, SAVE_DECK, DELETE,
+    DEAL, VIEW, FLIP, SHUFFLE, ROTATE, TAP, MOVE, DELETE,
     ROLL, VALUE, SIDES, COLOR, PLUS, MINUS,
     POINTS_DOWN, POINTS, POINTS_UP, SEARCH, DECKS,
     CHOOSE_DECK, ADD_DIE, ADD_COUNTER, ADD_HAND, REMOVE_HAND, ROLL_ALL, RESET_VIEW, SETTINGS, HELP, RESTART, LEAVE, KEEP_PLAYING,
@@ -34,7 +32,7 @@ enum {
 
 enum { SET_START, SET_STACK, SET_VIEW, SET_OVERLAP, SET_SIZE, SET_ROLL, SET_SHAKE, SET_SIDES, SET_ACTIONS, SET_NAME, SET_RULES };
 
-typedef enum { NO_DIALOG, LIST, QUESTION, DEALING, LOADING, SAVING, SEARCHING, HELPING } Dialog;
+typedef enum { NO_DIALOG, LIST, QUESTION, DEALING, LOADING, SEARCHING, HELPING } Dialog;
 typedef enum { FOR_ACTION, FOR_START, FOR_MOVE, FOR_DECK, FOR_COLOR, FOR_SETTINGS } Purpose; // of the list
 typedef enum { ASK_PLAY, ASK_SHUFFLE, ASK_DELETE, ASK_REMOVE_HAND, ASK_ROLL, ASK_RESTART, ASK_LEAVE, ASK_SHARE } Asking;
 
@@ -46,12 +44,11 @@ static struct {
     List list;
     Purpose purpose;
     TablePlace targets[LIST_MAX]; // of the list to move to. Stacks have their id instead of the index
-    bool movingAll;               // the stack, not just a card
     Asking asking;
     char question[256];
     int dealCount;
     int zone; // whose dice to roll
-    Deck deck; // that is loaded or saved
+    Deck deck; // that is loaded
     Setup setups[GAME_MAX_START_DECKS]; // of the decks that were just loaded
     int setupCount;
 
@@ -112,7 +109,7 @@ static const char *stackTitle(int stack)
 static const char *cardName(TablePlace place)
 {
     const TableCard *card = &table->cards[tableCardAt(table, place)];
-    return card->faceUp || g_play.selected.place == VIEWED ? packCardName(&g_play.game->pack, &g_play.game->pack.cards[card->card]) : "this card";
+    return tableFaceUp(table, place) || g_play.selected.place == VIEWED ? packCardName(&g_play.game->pack, &g_play.game->pack.cards[card->card]) : "this card";
 }
 
 static void openDeal(int count)
@@ -387,12 +384,12 @@ static void moveCard(TablePlace from, TablePlace to)
         findSpace(&to.x, &to.y);
         to.rotation = cardRotation(table->cards[tableCardAt(table, from)].card);
     }
-    int card = tableCardAt(table, from);
-    bool faceUp = table->cards[card].faceUp || before.place == VIEWED; // as it was shown
+    bool faceUp = tableFaceUp(table, from) || before.place == VIEWED; // as it was shown
     TablePlace now = tableMove(table, from, to);
     if (to.kind == ON_TABLE) {
         now.index = tableDrop(table, now.index);
-        table->cards[card].faceUp = faceUp; // even if the free space was in a zone
+        if (table->stacks[now.index].count == 1)
+            table->stacks[now.index].faceUp = faceUp; // even if the free space was in a zone
     }
     if (before.place == HAND)
         playSelectHand(before.index);
@@ -405,18 +402,8 @@ static void moveCard(TablePlace from, TablePlace to)
         playSelectHand(now.position);
 }
 
-static TablePlace currentHand(void)
-{
-    return (TablePlace){.kind = IN_HAND, .index = table->currentHand, .position = -1};
-}
-
-static void flipCard(TablePlace place)
-{
-    TableCard *card = &table->cards[tableCardAt(table, place)];
-    card->faceUp = !card->faceUp;
-}
-
-static void openMove(bool all)
+// Of a stack, only the top card moves.
+static void openMove(void)
 {
     TablePlace from;
     if (!playSelectedCard(&from))
@@ -424,17 +411,16 @@ static void openMove(bool all)
     bool alone = from.kind == ON_STACK && table->stacks[from.index].count == 1;
     int count = 0;
     char title[LIST_TEXT * 2];
-    s.movingAll = all;
-    snprintf(title, sizeof title, "Move %s to", all ? stackTitle(from.index) : cardName(from));
+    snprintf(title, sizeof title, "Move %s to", cardName(from));
     openList(FOR_MOVE, title, 1);
 #define TARGET(...) if (count < LIST_MAX) listAdd(&s.list, count, __VA_ARGS__), s.targets[count++]
-    if (!alone && !all)
+    if (!alone)
         TARGET("The table") = (TablePlace){.kind = ON_TABLE};
     for (int i = 0; i < table->handCount; i++)
         if (from.kind != IN_HAND || from.index != i)
             TARGET(i == table->currentHand && table->handCount == 1 ? "Hand" : "Hand %d", i + 1) =
                 (TablePlace){.kind = IN_HAND, .index = i, .position = -1};
-    for (int i = 0; i < table->layout.zoneCount && !all; i++) {
+    for (int i = 0; i < table->layout.zoneCount; i++) {
         const GameZone *zone = &g_play.game->zones[i];
         if (zone->kind != ZONE_DICE && !(alone && table->stacks[from.index].zone == i))
             TARGET("%s", zone->title[0] ? zone->title : zone->kind == ZONE_ROW ? "Row of cards" : "Column of cards") =
@@ -443,7 +429,7 @@ static void openMove(bool all)
     for (int i = table->stackCount - 1; i >= 0; i--)
         if (table->stacks[i].count > 1 && !(from.kind == ON_STACK && from.index == i))
             TARGET("%s", stackTitle(i)) = (TablePlace){.kind = ON_STACK, .index = table->stacks[i].id};
-    if (from.kind == ON_STACK && !alone && !all)
+    if (from.kind == ON_STACK && !alone)
         TARGET("The bottom of the stack") = (TablePlace){.kind = ON_STACK, .index = table->stacks[from.index].id, .position = -1};
 #undef TARGET
 }
@@ -457,33 +443,7 @@ static void moveTo(TablePlace to)
         NOTICE("This stack is gone");
         return;
     }
-    if (!s.movingAll) {
-        moveCard(from, to);
-    } else if (to.kind == IN_HAND) {
-        tableMoveAll(table, from.index, to.index, -1);
-        g_play.selected = (Selection){NOTHING, 0};
-    } else {
-        playSelectStack(tableStackOn(table, from.index, to.index));
-    }
-}
-
-static void saveStack(void)
-{
-    int stack = playSelectedStack();
-    if (stack < 0)
-        return;
-    char date[16] = "2027-01-01";
-#ifndef SELFTEST
-    time_t now = time(NULL);
-    strftime(date, sizeof date, "%Y-%m-%d", localtime(&now));
-#endif
-    const char *name = tableName(table, stack);
-    snprintf(s.deck.name, sizeof s.deck.name, "%.60s %s", *name ? name : g_play.game->originalName, date);
-    s.deck.count = 0;
-    for (int card = table->stacks[stack].top; card >= 0; card = table->cards[card].below)
-        deckInsert(&s.deck, s.deck.count, table->cards[card].card);
-    deckTextSave(g_play.game, s.search.reprint, s.deckFolder, &s.deck, "");
-    s.dialog = SAVING;
+    moveCard(from, to);
 }
 
 static void viewStack(int stack)
@@ -713,14 +673,15 @@ int playActions(int ids[ACTIONS], const char *texts[ACTIONS])
         ADD(DELETE, "Delete");
     } else if (g_settings.showActions && playSelectedCard(&place)) {
         if (playSelectedMany()) {
-            ADD(DRAW, "Draw");
-            ADD(VIEW, "View");
-            ADD(FLIP, "Flip");
-            ADD(SHUFFLE, "Shuffle");
             ADD(MOVE, "Move");
+            ADD(FLIP, "Flip");
+            ADD(VIEW, "View");
+            ADD(SHUFFLE, "Shuffle");
+            ADD(DELETE, "Delete");
         } else {
             ADD(MOVE, "Move");
-            ADD(FLIP, "Flip");
+            if (g_play.selected.place != VIEWED) // those are as their stack is
+                ADD(FLIP, "Flip");
             if (g_play.selected.place == STACK) // others always lie straight
                 ADD(TAP, "Tap"), ADD(ROTATE, "Rotate");
             ADD(DELETE, "Delete");
@@ -734,26 +695,6 @@ int playActions(int ids[ACTIONS], const char *texts[ACTIONS])
     }
 #undef ADD
     return count;
-}
-
-// Everything that can be done with the selected stack
-static void openActions(void)
-{
-    List *list = &s.list;
-    int stack = playSelectedStack();
-    openList(FOR_ACTION, stackTitle(stack), 2);
-    listAdd(list, DRAW, "Draw a card");
-    listAdd(list, DEAL, "Draw X...");
-    listAdd(list, VIEW, playViewed() == stack ? "Close the cards" : "View the cards");
-    listAdd(list, SHUFFLE, "Shuffle...");
-    listAdd(list, FLIP, "Flip the top card");
-    listAdd(list, FLIP_ALL, "Flip all");
-    listAdd(list, ROTATE, "Rotate");
-    listAdd(list, TAP, "Tap");
-    listAdd(list, MOVE, "Move a card to...");
-    listAdd(list, MOVE_ALL, "Move all to...");
-    listAdd(list, SAVE_DECK, "Save as a deck...");
-    listAdd(list, DELETE, "Delete...");
 }
 
 // The stacks that cards can be dealt from, by their ids
@@ -893,19 +834,15 @@ static void perform(int action)
     if (!playSelectedCard(&place))
         return;
     switch (action) {
-    case DRAW: moveCard(place, currentHand()); break;
     case VIEW: viewStack(place.index); break;
-    case FLIP: flipCard(place); break;
-    case FLIP_ALL: tableFlipAll(table, place.index); break;
+    case FLIP: tableFlip(table, place); break;
     case SHUFFLE:
         if (table->stacks[place.index].count > 1)
             ask(ASK_SHUFFLE, "Shuffle this stack?");
         break;
     case ROTATE: tableRotate(table, place.index, g_play.game->rotation); break;
     case TAP: tableTap(table, place.index, g_play.game->rotation); break;
-    case MOVE: openMove(false); break;
-    case MOVE_ALL: openMove(true); break;
-    case SAVE_DECK: saveStack(); break;
+    case MOVE: openMove(); break;
     case DELETE: askToDelete(); break;
     }
 }
@@ -979,10 +916,10 @@ static void startDrag(void)
         if (s.touched.place == VIEWED)
             from = (TablePlace){.kind = ON_STACK, .index = playViewed(), .position = index};
         TablePlace to = {.kind = ON_TABLE, .x = x, .y = y, .rotation = cardRotation(table->cards[tableCardAt(table, from)].card)};
-        int card = tableCardAt(table, from);
-        playSelectStack(tableMove(table, from, to).index);
+        int stack = tableMove(table, from, to).index;
+        playSelectStack(stack);
         if (s.touched.place == VIEWED)
-            table->cards[card].faceUp = true; // as it was shown
+            table->stacks[stack].faceUp = true; // as it was shown
     }
     if (s.touched.place == ITEM || s.touched.place == STACK) {
         s.grabX -= s.startX;
@@ -1017,7 +954,7 @@ static void endDrag(void)
         if (tab < table->handCount)
             hand = tab;
         int index = area == AREA_HAND ? playHandGap(g_play.touchX) : table->hands[hand].count;
-        bool faceUp = table->cards[table->stacks[stack].top].faceUp;
+        bool faceUp = table->stacks[stack].faceUp;
         tableMoveAll(table, stack, hand, index);
         if (s.touched.place == HAND) // and was only moved to another place in it
             table->cards[table->hands[hand].cards[index]].faceUp = faceUp;
@@ -1228,9 +1165,9 @@ static void tapShoulder(bool right)
         perform(right ? PLUS : MINUS);
     else if (g_play.selected.place == NOTHING)
         perform(right ? POINTS_UP : POINTS_DOWN);
-    else if (playSelectedMany() && right)
-        perform(SHUFFLE);
-    else if (!playSelectedMany() && g_play.selected.place == STACK)
+    else if (playSelectedMany())
+        perform(right ? SHUFFLE : VIEW);
+    else if (g_play.selected.place == STACK)
         perform(right ? ROTATE : TAP);
 }
 
@@ -1277,10 +1214,10 @@ static void pressButtons(const Input *input)
         return;
     }
     if (input->down & KEY_X)
-        playSelectedMany() ? openActions() : perform(DELETE);
+        perform(DELETE);
     else if (input->down & KEY_A)
-        perform(playSelectedMany() ? DRAW : MOVE);
-    else if (input->down & KEY_Y)
+        perform(MOVE);
+    else if ((input->down & KEY_Y) && g_play.selected.place != VIEWED)
         perform(FLIP);
     else
         pressHands(input);
@@ -1422,15 +1359,6 @@ static void updateDialog(const Input *input)
         s.setupCount = 0;
         if (result == LOAD_DONE && addDeck(&missing))
             afterLoading();
-        break;
-    }
-    case SAVING: {
-        TextResult result = deckTextUpdate(input);
-        if (result == TEXT_OPEN)
-            break;
-        s.dialog = NO_DIALOG;
-        if (result == TEXT_SAVED)
-            NOTICE("Saved as %s", deckTextName());
         break;
     }
     case SEARCHING: {
@@ -1753,7 +1681,8 @@ static void drawHelp(void)
         {"", "with L / R: turn it, scroll a card's text, or zoom"},
         {"Card", "A: move   Y: flip   X: delete"},
         {"", "on the table also L: tap   R: rotate"},
-        {"Stack", "A: draw   Y: flip top   R: shuffle   X: more"},
+        {"Stack", "A: move the top card   Y: flip   X: delete"},
+        {"", "L: view its cards   R: shuffle"},
         {"Die, counter", "L and R: count   X: delete   Y: color"},
         {"", "A: roll, or counter value   ZL: sides   ZR: value"},
         {"B", "deselect   START: the menu   ZL / ZR: hands"},
@@ -1786,7 +1715,6 @@ void playDrawTop(void)
 {
     switch (s.dialog) {
     case LOADING: deckLoadDrawTop(); return;
-    case SAVING: deckTextDrawTop(); return;
     case SEARCHING: explorerDrawTop(); return;
     case HELPING: drawHelp(); return;
     default: playDrawClose();
@@ -1798,7 +1726,6 @@ void playDrawBottom(void)
 {
     switch (s.dialog) {
     case LOADING: deckLoadDrawBottom(); return;
-    case SAVING: deckTextDrawBottom(); return;
     case SEARCHING: explorerDrawBottom(); return;
     default: playDrawTable();
     }

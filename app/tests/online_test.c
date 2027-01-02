@@ -142,28 +142,27 @@ static void act(Player *player)
     }
     if (stack < 0)
         return;
-    switch (below(10)) {
+    switch (below(9)) {
     case 0: tableShuffle(table, stack); break;
-    case 1: tableFlipTop(table, stack); break;
-    case 2: tableFlipAll(table, stack); break;
-    case 3: tableRotate(table, stack, 90); break;
-    case 4: tableDeal(table, stack, table->currentHand, 1 + below(3)); break;
-    case 5: tableDrop(table, tableSplitTop(table, stack)); break;
-    case 6: {
+    case 1: tableFlip(table, (TablePlace){.index = stack}); break;
+    case 2: tableRotate(table, stack, 90); break;
+    case 3: tableDeal(table, stack, table->currentHand, 1 + below(3)); break;
+    case 4: tableDrop(table, tableSplitTop(table, stack)); break;
+    case 5: {
         int moved = tableRaise(table, stack);
         table->stacks[moved].x = to.x;
         table->stacks[moved].y = to.y;
         tableDrop(table, moved);
         break;
     }
-    case 7: tableMove(table, (TablePlace){.index = stack}, (TablePlace){.kind = IN_ZONE, .index = zone, .position = below(4)}); break;
-    case 8: {
+    case 6: tableMove(table, (TablePlace){.index = stack}, (TablePlace){.kind = IN_ZONE, .index = zone, .position = below(4)}); break;
+    case 7: {
         int target = below(table->stackCount);
         if (target != stack && table->stacks[target].zone < 0)
             tableStackOn(table, stack, target);
         break;
     }
-    case 9: tableAddItem(table, below(2) * 6, 1, below(TABLE_COLORS), to.x, to.y); break;
+    case 8: tableAddItem(table, below(2) * 6, 1, below(TABLE_COLORS), to.x, to.y); break;
     }
     tableArrange(table);
 }

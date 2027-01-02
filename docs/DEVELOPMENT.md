@@ -198,9 +198,10 @@ current hand. The top screen shows the selected card and what the buttons do. **
 - With a card selected, in the hand or on the table, **A** moves it to the table, a hand, zone or stack, **Y** flips it and **X**
   deletes it. On the table, **L** taps it and **R** rotates it. The bar has buttons for the same. A card can lie face down in
   the hand, and is put on the table like that. Cards that are drawn come face up.
-- With a stack selected, **A** draws a card, **Y** flips the top one and **R** shuffles. **X** lists all that can be done with it,
-  such as viewing its cards, moving all of it, or saving it as a deck. In the view of its cards, they can be moved, flipped
-  and deleted, but not rotated or tapped, as they lie like their stack.
+- With a stack selected, **A** moves its top card, **Y** flips the stack, **X** deletes it, **L** shows its cards and **R**
+  shuffles it. The bar has buttons for the same. A stack is face up or face down as a whole: its top card always lies like
+  that, whichever it is, and the order stays when it is flipped. In the view of its cards, they can be moved and deleted,
+  but not flipped, rotated or tapped, as they lie like their stack.
 - **Circle Pad** moves the card, stack, die or counter that is selected on the table, and the view follows only when it
   reaches an edge. Let go to put it down, as if it was dragged there. With nothing selected on the table, it moves the
   view, as dragging an empty place does. Hold **L** or **R** and use the Circle Pad left and

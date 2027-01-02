@@ -297,7 +297,7 @@ static void testSetup(void)
     setupPlay(&setup, &table);
     CHECK(table.stackCount == 3 && tableFind(&table, setup.stacks[1]) == -1); // the only card of its stack
     CHECK(table.stacks[2].x == 3 && table.stacks[2].y == 9 && table.stacks[2].rotation == 90);
-    CHECK(table.cards[table.stacks[2].top].faceUp);
+    CHECK(table.stacks[2].faceUp);
 
     // The second deck goes to the second block of positions.
     game.positionCount = 6;

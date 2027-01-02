@@ -113,10 +113,17 @@ size_t saveEncode(const Table *table, const SaveView *view, const Pack *pack, ui
     putCount(&w, table->handCount);
     putCount(&w, table->currentHand);
     putCount(&w, tableFind(table, table->deck)); // ids are only for as long as the app runs
+    // The face is saved for each card, from when those of a stack could differ.
+    bool faceUp[TABLE_MAX_CARDS];
+    for (int i = 0; i < table->cardCount; i++)
+        faceUp[i] = table->cards[i].faceUp;
+    for (int i = 0; i < table->stackCount; i++)
+        for (int card = table->stacks[i].top; card >= 0; card = table->cards[card].below)
+            faceUp[card] = table->stacks[i].faceUp;
     for (int i = 0; i < table->cardCount; i++) {
         put(&w, table->cards[i].card, 4);
         put(&w, table->cards[i].below, 2);
-        put(&w, table->cards[i].faceUp, 1);
+        put(&w, faceUp[i], 1);
     }
     for (int i = 0; i < table->stackCount; i++) {
         putFloat(&w, table->stacks[i].x);
@@ -260,6 +267,7 @@ bool saveDecode(Table *table, SaveView *view, const Pack *pack, const uint8_t *d
         stack->rotation = getFloat(&r, 360);
         stack->top = getInt(&r, 2, 0, last);
         stack->count = getInt(&r, 2, 1, table->cardCount);
+        stack->faceUp = !r.failed && table->cards[stack->top].faceUp;
         stack->zone = version > 1 ? (int8_t)get(&r, 1) : -1;
         stack->name = version > 1 ? (int8_t)get(&r, 1) : -1;
         stack->id = ++table->nextId;

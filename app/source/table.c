@@ -103,13 +103,14 @@ int tableZoneAt(const Table *table, float x, float y, unsigned kinds)
 
 // --- Stacks ---
 
-static int addStack(Table *table, float x, float y, float rotation, int top, int count)
+static int addStack(Table *table, float x, float y, float rotation, int top, int count, bool faceUp)
 {
     table->stacks[table->stackCount] = (TableStack){.x = x,
                                                     .y = y,
                                                     .rotation = fmodf(rotation, 360),
                                                     .top = top,
                                                     .count = count,
+                                                    .faceUp = faceUp,
                                                     .zone = -1,
                                                     .name = -1,
                                                     .id = ++table->nextId};
@@ -132,10 +133,9 @@ int tableAddCards(Table *table, const uint32_t *cards, int count, bool faceUp, f
         return -1;
     int first = table->cardCount;
     for (int i = 0; i < count; i++, table->cardCount++)
-        table->cards[table->cardCount] =
-            (TableCard){.card = cards[i], .below = table->cardCount + 1, .faceUp = faceUp};
+        table->cards[table->cardCount] = (TableCard){.card = cards[i], .below = table->cardCount + 1};
     table->cards[table->cardCount - 1].below = -1;
-    return addStack(table, x, y, 0, first, count);
+    return addStack(table, x, y, 0, first, count, faceUp);
 }
 
 int tableFind(const Table *table, uint32_t id)
@@ -200,25 +200,6 @@ void tableShuffle(Table *table, int stack)
         table->cards[order[i]].below = i + 1 < count ? order[i + 1] : -1;
 }
 
-void tableFlipTop(Table *table, int stack)
-{
-    TableCard *card = &table->cards[table->stacks[stack].top];
-    card->faceUp = !card->faceUp;
-}
-
-void tableFlipAll(Table *table, int stack)
-{
-    int above = -1, card = table->stacks[stack].top;
-    while (card >= 0) {
-        int below = table->cards[card].below;
-        table->cards[card].below = above;
-        table->cards[card].faceUp = !table->cards[card].faceUp;
-        above = card;
-        card = below;
-    }
-    table->stacks[stack].top = above;
-}
-
 void tableRotate(Table *table, int stack, float degrees)
 {
     table->stacks[stack].rotation = fmodf(table->stacks[stack].rotation + degrees, 360);
@@ -249,6 +230,17 @@ int tableCardAt(const Table *table, TablePlace place)
         return table->hands[place.index].cards[place.position];
     int above = cardAbove(table, place.index, place.position);
     return above < 0 ? table->stacks[place.index].top : table->cards[above].below;
+}
+
+bool tableFaceUp(const Table *table, TablePlace place)
+{
+    return place.kind == IN_HAND ? table->cards[tableCardAt(table, place)].faceUp : table->stacks[place.index].faceUp;
+}
+
+void tableFlip(Table *table, TablePlace place)
+{
+    bool *faceUp = place.kind == IN_HAND ? &table->cards[tableCardAt(table, place)].faceUp : &table->stacks[place.index].faceUp;
+    *faceUp = !*faceUp;
 }
 
 static int takeCard(Table *table, TablePlace from)
@@ -299,10 +291,10 @@ static int putInZone(Table *table, int stack, int index, int position)
     memmove(&table->stacks[at + 1], &table->stacks[at], (table->stackCount - at) * sizeof *table->stacks);
     moved.zone = index;
     moved.rotation = fmodf(zone->rotation + zone->cardRotation, 360);
+    if (zone->face != FACE_ANY)
+        moved.faceUp = zone->face == FACE_UP;
     table->stacks[at] = moved;
     table->stackCount++;
-    if (zone->face != FACE_ANY)
-        table->cards[moved.top].faceUp = zone->face == FACE_UP;
     tableArrange(table);
     return at;
 }
@@ -325,8 +317,8 @@ TablePlace tableMove(Table *table, TablePlace from, TablePlace to)
         return from;
     bool shifts = from.kind == ON_STACK && to.kind == ON_STACK && table->stacks[from.index].count == 1 &&
                   from.index < to.index;
+    bool faceUp = tableFaceUp(table, from);
     int card = takeCard(table, from);
-    bool faceUp = table->cards[card].faceUp;
     if (shifts)
         to.index--;
     if (to.kind == IN_HAND) {
@@ -341,7 +333,6 @@ TablePlace tableMove(Table *table, TablePlace from, TablePlace to)
         TableStack *stack = &table->stacks[to.index];
         int position = to.position < 0 || to.position > stack->count ? stack->count : to.position;
         int above = cardAbove(table, to.index, position);
-        table->cards[card].faceUp = table->cards[stack->top].faceUp;
         if (above < 0) {
             table->cards[card].below = stack->top;
             stack->top = card;
@@ -352,7 +343,7 @@ TablePlace tableMove(Table *table, TablePlace from, TablePlace to)
         stack->count++;
         return (TablePlace){.kind = ON_STACK, .index = to.index, .position = position};
     }
-    int stack = addStack(table, to.x, to.y, to.rotation, card, 1);
+    int stack = addStack(table, to.x, to.y, to.rotation, card, 1, faceUp);
     if (to.kind == IN_ZONE)
         stack = putInZone(table, stack, to.index, to.position);
     return (TablePlace){.kind = ON_STACK, .index = stack};
@@ -420,9 +411,9 @@ bool tableSetCards(Table *table, int stack, const TableCard *cards, int count)
     }
     s->top = table->cardCount;
     s->count = count;
+    s->faceUp = cards[0].faceUp;
     for (int i = 0; i < count; i++, table->cardCount++)
-        table->cards[table->cardCount] = (TableCard){
-            .card = cards[i].card, .below = i + 1 < count ? table->cardCount + 1 : -1, .faceUp = cards[i].faceUp};
+        table->cards[table->cardCount] = (TableCard){.card = cards[i].card, .below = i + 1 < count ? table->cardCount + 1 : -1};
     return true;
 }
 

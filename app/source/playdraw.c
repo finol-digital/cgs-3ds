@@ -178,14 +178,14 @@ static void drawStack(int index, bool selected, bool target)
                         i == 1 ? COLOR(0xD0, 0xD0, 0xD0) : COLOR(0x90, 0x90, 0x90));
     drawRotatedRect(x, y, width + (selected || target ? 6 : 2), height + (selected || target ? 6 : 2), rotation,
                     target ? CLR_ACCENT : selected ? CLR_SELECTED : CLR_EDGE);
-    if (!drawImageRotated(top->faceUp ? frontOf(top) : backOf(top), IMAGE_THUMB, x, y, width, height, rotation))
+    if (!drawImageRotated(stack->faceUp ? frontOf(top) : backOf(top), IMAGE_THUMB, x, y, width, height, rotation))
         drawRotatedRect(x, y, width, height, rotation, CLR_BLANK);
     if (stack->count > 1)
         drawBadge(stack->count, x + width / 2, y + height / 2);
 
     // Have the other side ready for when the card is flipped or drawn, but leave room for others.
     C2D_Image ignored;
-    if (!top->faceUp && (selected || index < PRELOAD_IMAGES))
+    if (!stack->faceUp && (selected || index < PRELOAD_IMAGES))
         imageGet(frontOf(top), IMAGE_THUMB, &ignored);
 }
 
@@ -501,16 +501,15 @@ void playDrawClose(void)
     }
 
     const TableCard *card = &table->cards[tableCardAt(table, place)];
-    bool viewed = g_play.selected.place == VIEWED, known = card->faceUp || viewed;
+    bool viewed = g_play.selected.place == VIEWED, known = tableFaceUp(table, place) || viewed;
     char note[TABLE_NAME + 24];
     const char *name = tableName(table, place.kind == ON_STACK ? place.index : 0), *hints;
     if (playSelectedMany()) {
         snprintf(note, sizeof note, "%s: %d cards", *name ? name : "Stack", table->stacks[place.index].count);
-        hints = "A: draw   Y: flip top   R: shuffle\nX: more   ZL / ZR: hands\nL / R + Circle Pad: turn, scroll\n"
-                "Hold, then drag: move all\nB: deselect   START: menu";
+        hints = "A: move   Y: flip   X: delete\nL: view   R: shuffle   ZL / ZR: hands\nB: deselect   START: menu";
     } else if (viewed) {
-        snprintf(note, sizeof note, "%s", card->faceUp ? "Face up in the stack" : "Face down in the stack");
-        hints = "A: move   Y: flip   X: delete\nZL / ZR: hands\nL / R + Circle Pad: scroll\nB: close   START: menu";
+        note[0] = '\0';
+        hints = "A: move   X: delete\nZL / ZR: hands\nL / R + Circle Pad: scroll\nB: close   START: menu";
     } else if (g_play.selected.place == HAND) {
         note[0] = '\0';
         hints = "A: move   Y: flip   X: delete\nZL / ZR: hands\nL / R + Circle Pad: scroll\nB: deselect   START: menu";

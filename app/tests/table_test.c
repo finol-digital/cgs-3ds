@@ -79,20 +79,26 @@ static void testRules(void)
     CHECK(tableAddCards(&s_table, list, TABLE_MAX_CARDS, false, 5, 5) == -1); // does not fit
     checkTable(&s_table);
 
-    // Turning a stack over puts the bottom card on top, face up.
-    tableFlipAll(&s_table, 0);
-    CHECK(topCard(0) == 12 && s_table.cards[s_table.stacks[0].top].faceUp);
-    tableFlipAll(&s_table, 0);
-    CHECK(topCard(0) == 10 && !s_table.cards[s_table.stacks[0].top].faceUp);
+    // A stack that is flipped stays in order, and whichever card is on top is face up. Cards leave it like that.
+    const TablePlace top = {.index = 0};
+    tableFlip(&s_table, top);
+    CHECK(topCard(0) == 10 && tableFaceUp(&s_table, top));
+    tableShuffle(&s_table, 0);
+    CHECK(tableFaceUp(&s_table, top));
+    CHECK(tableSplitTop(&s_table, 0) == 1 && s_table.stacks[1].faceUp && s_table.stacks[0].faceUp);
+    tableFlip(&s_table, top);
+    CHECK(s_table.stacks[1].faceUp && tableStackOn(&s_table, 1, 0) == 0 && !tableFaceUp(&s_table, top));
+    tableClear(&s_table, &s_layout, 1);
+    tableAddCards(&s_table, list, 4, false, -8, -4);
 
     // Taking the top card off and dropping it back.
     int card = tableSplitTop(&s_table, 0);
     CHECK(card == 1 && topCard(1) == 10 && topCard(0) == 11);
     CHECK(tableDropTarget(&s_table, 1).kind == ON_STACK && tableDropTarget(&s_table, 1).index == 0);
     s_table.stacks[1].x += 0.6f;
-    tableFlipTop(&s_table, 1);
+    tableFlip(&s_table, (TablePlace){.index = 1});
     CHECK(tableDrop(&s_table, 1) == 0 && s_table.stackCount == 1 && topCard(0) == 10);
-    CHECK(!s_table.cards[s_table.stacks[0].top].faceUp); // like the rest of the stack
+    CHECK(!s_table.stacks[0].faceUp); // like the rest of the stack
 
     // Fanned out down the table it stays separate, on the grid.
     card = tableSplitTop(&s_table, 0);
@@ -140,7 +146,7 @@ static void testRules(void)
     const TableCard *loaded = &copy.cards[tableCardAt(&copy, moved)];
     CHECK(loaded->card == held->card && !loaded->faceUp);
     moved = tableMove(&s_table, moved, (TablePlace){.kind = ON_TABLE, .x = 5});
-    CHECK(!held->faceUp);
+    CHECK(!tableFaceUp(&s_table, moved));
     tableMove(&s_table, moved, s_end);
     CHECK(held->faceUp);
     checkTable(&s_table);
@@ -162,7 +168,7 @@ static void testStacks(void)
     CHECK(place.position == 4 && cardAt(place) == 1);
     place = tableMove(&s_table, (TablePlace){.index = 0}, (TablePlace){.index = 1, .position = 1});
     CHECK(place.index == 0 && place.position == 1 && s_table.stackCount == 1 && s_table.stacks[0].count == 6);
-    CHECK(topCard(0) == 2 && cardAt(place) == 1 && !s_table.cards[tableCardAt(&s_table, place)].faceUp);
+    CHECK(topCard(0) == 2 && cardAt(place) == 1 && !tableFaceUp(&s_table, place));
     CHECK(strcmp(tableName(&s_table, 0), "Deck") == 0);
     checkTable(&s_table);
 
@@ -223,7 +229,7 @@ static void testZones(void)
     for (int i = 0; i < 3; i++) {
         TablePlace now = tableMove(&s_table, (TablePlace){.index = 0}, row);
         CHECK(now.index == i + 1 && s_table.stacks[now.index].zone == 0);
-        CHECK(s_table.cards[s_table.stacks[now.index].top].faceUp);
+        CHECK(s_table.stacks[now.index].faceUp);
     }
     CHECK(tableZoneCards(&s_table, 0) == 3);
     CHECK(fabsf(s_table.stacks[2].x) < 0.01f && s_table.stacks[1].x < -3 && s_table.stacks[3].x > 3);
@@ -576,8 +582,8 @@ static void playAtRandom(const Pack *pack)
                 action = 9;
             switch (action) {
             case 0: tableShuffle(&s_table, stack); break;
-            case 1: tableFlipTop(&s_table, stack); break;
-            case 2: tableFlipAll(&s_table, stack); break;
+            case 1:
+            case 2: tableFlip(&s_table, (TablePlace){.index = stack}); break;
             case 3: tableRotate(&s_table, stack, 90); break;
             case 4: tableDeal(&s_table, stack, hand, rand() % 3); break;
             case 5:

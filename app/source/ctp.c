@@ -174,9 +174,9 @@ void ctpCardsClose(CtpCards *cards)
     memset(cards, 0, sizeof *cards);
 }
 
-static void putCard(CtpWriter *w, const TableCard *card, const Pack *pack, CtpCards *cards)
+static void putCard(CtpWriter *w, const TableCard *card, bool faceUp, const Pack *pack, CtpCards *cards)
 {
-    int face = card->faceUp ? FACE_UP_BIT : 0, number = cards->numbers[card->card];
+    int face = faceUp ? FACE_UP_BIT : 0, number = cards->numbers[card->card];
     if (number > 0) {
         ctpPut(w, (number - 1) | face, 2);
         return;
@@ -219,10 +219,10 @@ static int findNear(const Table *table, uint32_t id, int near)
 static bool sameCards(const Table *a, const TableStack *stackA, const Table *b, const TableStack *stackB)
 {
     int cardA = stackA->top, cardB = stackB->top;
-    if (stackA->count != stackB->count)
+    if (stackA->count != stackB->count || stackA->faceUp != stackB->faceUp)
         return false;
     for (; cardA >= 0 && cardB >= 0; cardA = a->cards[cardA].below, cardB = b->cards[cardB].below)
-        if (a->cards[cardA].card != b->cards[cardB].card || a->cards[cardA].faceUp != b->cards[cardB].faceUp)
+        if (a->cards[cardA].card != b->cards[cardB].card)
             return false;
     return true;
 }
@@ -313,7 +313,7 @@ static void putStack(CtpWriter *w, const Table *table, int index, unsigned parts
     if (parts & PART_CARDS) {
         ctpPut(w, stack->count, 2);
         for (int card = stack->top; card >= 0; card = table->cards[card].below)
-            putCard(w, &table->cards[card], pack, cards);
+            putCard(w, &table->cards[card], stack->faceUp, pack, cards);
     }
     if (parts & PART_ORDER)
         ctpPut(w, index > 0 ? table->stacks[index - 1].id : 0, 4);
