@@ -9,6 +9,7 @@
 
 #define ZONE_FILL C2D_Color32(0xFF, 0xFF, 0xFF, 0x28)
 #define ZONE_EDGE C2D_Color32(0xFF, 0xFF, 0xFF, 0x90)
+#define ZONE_EDGE_DARK C2D_Color32(0x00, 0x00, 0x00, 0x90)
 // The mat of CGS for games without one: a grid of half inches on the default mat of 36 inches
 #define CLR_MAT COLOR(0x2D, 0x34, 0x3E)
 #define CLR_MAT_BORDER COLOR(0xD6, 0x7D, 0x3E)
@@ -43,6 +44,15 @@ static void drawRotatedRect(float x, float y, float width, float height, float d
     C2D_ViewRestore(&view);
 }
 
+static void drawOutline(float width, float height, u32 color)
+{
+    C2D_DrawRectSolid(-width / 2, -height / 2, 0.5f, width, 1, color);
+    C2D_DrawRectSolid(-width / 2, height / 2 - 1, 0.5f, width, 1, color);
+    C2D_DrawRectSolid(-width / 2, 1 - height / 2, 0.5f, 1, height - 2, color);
+    C2D_DrawRectSolid(width / 2 - 1, 1 - height / 2, 0.5f, 1, height - 2, color);
+}
+
+// With a dark line inside the edge, so that one of them stands out on any play mat
 static void drawFrame(float x, float y, float width, float height, float degrees, u32 fill, u32 edge)
 {
     C3D_Mtx view;
@@ -50,10 +60,9 @@ static void drawFrame(float x, float y, float width, float height, float degrees
     C2D_ViewTranslate(x, y);
     C2D_ViewRotateDegrees(degrees);
     C2D_DrawRectSolid(-width / 2, -height / 2, 0.5f, width, height, fill);
-    C2D_DrawRectSolid(-width / 2, -height / 2, 0.5f, width, 1, edge);
-    C2D_DrawRectSolid(-width / 2, height / 2 - 1, 0.5f, width, 1, edge);
-    C2D_DrawRectSolid(-width / 2, -height / 2, 0.5f, 1, height, edge);
-    C2D_DrawRectSolid(width / 2 - 1, -height / 2, 0.5f, 1, height, edge);
+    drawOutline(width, height, edge);
+    if (width > 4 && height > 4)
+        drawOutline(width - 2, height - 2, ZONE_EDGE_DARK);
     C2D_ViewRestore(&view);
 }
 
