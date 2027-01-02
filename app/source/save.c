@@ -187,7 +187,6 @@ static void getHand(Reader *r, Table *table, TableHand *hand, int count)
     for (int i = 0; i < count && !r->failed; i++) {
         int card = getInt(r, 2, 0, table->cardCount - 1);
         hand->cards[hand->count++] = card;
-        table->cards[card].faceUp = true;
     }
 }
 

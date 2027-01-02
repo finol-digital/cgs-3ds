@@ -327,20 +327,6 @@ bool drawImageFit(u32 image, ImageKind kind, float width, float height)
     return drawImage(image, kind, floorf((width - w) / 2), floorf((height - h) / 2), w, h);
 }
 
-void drawCardDetails(const Game *game, const PackCard *card, float x, float bottom)
-{
-    const Pack *pack = &game->pack;
-    float width = TOP_W - x - 6;
-    float y = drawText(packCardName(pack, card), x, 8, 0.65f, CLR_TEXT, width);
-    y = drawText(packSetName(pack, card->set), x, y + 2, 0.42f, CLR_DIM, width) + 6;
-    for (u32 i = 0; i < game->propertyCount && y < bottom; i++) {
-        const char *value = packPropertyText(pack, card, i);
-        if (!*value)
-            continue;
-        y = drawProperty(game->properties[i].display, value, x, y, 0.48f, width) + 1;
-    }
-}
-
 bool scrollTouch(Scroll *scroll, const Input *input, float maximum)
 {
     bool tapped = false;

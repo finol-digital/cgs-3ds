@@ -38,10 +38,8 @@ static void checkTable(const Table *table)
     int total = 0;
     CHECK(table->handCount >= 1 && table->handCount <= TABLE_MAX_HANDS && table->currentHand < table->handCount);
     for (int h = 0; h < table->handCount; h++) {
-        for (int i = 0; i < table->hands[h].count; i++) {
+        for (int i = 0; i < table->hands[h].count; i++)
             seen[table->hands[h].cards[i]]++;
-            CHECK(table->cards[table->hands[h].cards[i]].faceUp);
-        }
         total += table->hands[h].count;
     }
     for (int i = 0; i < table->stackCount; i++) {
@@ -124,6 +122,27 @@ static void testRules(void)
     CHECK(moved.position == 2 && cardAt(moved) == 11 && cardAt((TablePlace){.kind = IN_HAND, .position = 1}) == 12);
     moved = tableMove(&s_table, (TablePlace){.kind = IN_HAND, .position = 3}, (TablePlace){.kind = ON_TABLE, .x = 1});
     CHECK(moved.kind == ON_STACK && topCard(0) == 10 && s_table.stacks[0].x == 1 && s_table.hands[0].count == 3);
+    checkTable(&s_table);
+
+    // A card stays face down in the hand, in saved games and on the way to the table, but not when it is drawn again.
+    static uint8_t data[SAVE_MAX_SIZE];
+    static Table copy;
+    const Pack pack = {.hash = {1, 2, 3}, .cardCount = 100};
+    SaveView view = {0};
+    TableCard *held = &s_table.cards[tableCardAt(&s_table, (TablePlace){.kind = IN_HAND})];
+    CHECK(held->faceUp);
+    held->faceUp = false;
+    moved = tableMove(&s_table, (TablePlace){.kind = IN_HAND}, s_end);
+    CHECK(moved.position == 2 && !held->faceUp);
+    size_t length = saveEncode(&s_table, &view, &pack, data);
+    tableClear(&copy, &s_layout, 1);
+    CHECK(saveDecode(&copy, &view, &pack, data, length));
+    const TableCard *loaded = &copy.cards[tableCardAt(&copy, moved)];
+    CHECK(loaded->card == held->card && !loaded->faceUp);
+    moved = tableMove(&s_table, moved, (TablePlace){.kind = ON_TABLE, .x = 5});
+    CHECK(!held->faceUp);
+    tableMove(&s_table, moved, s_end);
+    CHECK(held->faceUp);
     checkTable(&s_table);
 }
 

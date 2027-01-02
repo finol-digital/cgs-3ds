@@ -268,13 +268,13 @@ static void drawItem(int index)
 
 // --- Rows of cards ---
 
-static void drawRowCard(const TableCard *card, float x, float y, bool selected, bool load)
+static void drawRowCard(u32 image, float x, float y, bool selected, bool load)
 {
     float border = selected ? 2 : 1, width = g_play.handW, height = g_play.handH;
     x = floorf(x);
     C2D_DrawRectSolid(x - border, y - border, 0.5f, width + 2 * border, height + 2 * border,
                       selected ? CLR_SELECTED : CLR_EDGE);
-    if (!load || !drawImage(frontOf(card), IMAGE_THUMB, x, y, width, height))
+    if (!load || !drawImage(image, IMAGE_THUMB, x, y, width, height))
         C2D_DrawRectSolid(x, y, 0.5f, width, height, CLR_BLANK);
 }
 
@@ -295,7 +295,8 @@ static void drawHand(void)
     int first = fmaxf(0, fminf(middle - HAND_IMAGES / 2, hand->count - HAND_IMAGES));
     for (int i = 0; i < hand->count; i++) {
         bool selected = g_play.selected.place == HAND && (int)g_play.selected.index == i;
-        drawRowCard(&table->cards[hand->cards[i]], playHandX(i), y - (selected ? 2 : 0), selected,
+        const TableCard *card = &table->cards[hand->cards[i]];
+        drawRowCard(card->faceUp ? frontOf(card) : backOf(card), playHandX(i), y - (selected ? 2 : 0), selected,
                     i >= first && i < first + HAND_IMAGES);
     }
     if (isMoving() && playAreaAt(g_play.touchX, g_play.touchY) == AREA_HAND) {
@@ -324,7 +325,7 @@ static void drawViewer(void)
     for (int card = viewed->top; card >= 0; card = table->cards[card].below, index++) {
         float x = playViewerX(index);
         if (x > -g_play.handW && x < BOTTOM_W)
-            drawRowCard(&table->cards[card], x, y,
+            drawRowCard(frontOf(&table->cards[card]), x, y,
                         g_play.selected.place == VIEWED && (int)g_play.selected.index == index, true);
     }
     float hidden = playViewerWidth();
@@ -499,37 +500,25 @@ void playDrawClose(void)
         return;
     }
 
-    const Game *game = g_play.game;
     const TableCard *card = &table->cards[tableCardAt(table, place)];
-    bool shown = card->faceUp || g_play.selected.place == VIEWED;
-    float scale = fminf(232 / game->cardWidth, 232 / game->cardHeight);
-    float width = roundf(game->cardWidth * scale), height = roundf(game->cardHeight * scale);
-    float y = floorf((SCREEN_H - height) / 2);
-    u32 image = shown ? frontOf(card) : backOf(card);
-    if (!drawImage(image, IMAGE_ZOOM, 4, y, width, height) && !drawImage(image, IMAGE_THUMB, 4, y, width, height))
-        C2D_DrawRectSolid(4, y, 0.5f, width, height, CLR_BLANK);
-
-    float textX = 4 + width + 12;
-    int count = g_play.selected.place == STACK ? table->stacks[place.index].count : 1;
-    if (shown)
-        drawCardDetails(game, &game->pack.cards[card->card], textX, count > 1 ? 122 : 152);
-    else
-        drawText("Face down", textX, 8, 0.65f, CLR_TEXT, 0);
-    if (count > 1) {
-        char text[TABLE_NAME + 16];
-        const char *name = tableName(table, place.index);
-        snprintf(text, sizeof text, "%s: %d cards", *name ? name : "Stack", count);
-        drawTextFit(text, textX, shown ? 154 : 42, 0.45f, CLR_ACCENT, TOP_W - textX - 6);
+    bool viewed = g_play.selected.place == VIEWED, known = card->faceUp || viewed;
+    char note[TABLE_NAME + 24];
+    const char *name = tableName(table, place.kind == ON_STACK ? place.index : 0), *hints;
+    if (playSelectedMany()) {
+        snprintf(note, sizeof note, "%s: %d cards", *name ? name : "Stack", table->stacks[place.index].count);
+        hints = "A: draw   Y: flip top   R: shuffle\nX: more   ZL / ZR: hands\nL / R + Circle Pad: turn, scroll\n"
+                "Hold, then drag: move all\nB: deselect   START: menu";
+    } else if (viewed) {
+        snprintf(note, sizeof note, "%s", card->faceUp ? "Face up in the stack" : "Face down in the stack");
+        hints = "A: move   Y: flip   X: delete\nZL / ZR: hands\nL / R + Circle Pad: scroll\nB: close   START: menu";
+    } else if (g_play.selected.place == HAND) {
+        note[0] = '\0';
+        hints = "A: move   Y: flip   X: delete\nZL / ZR: hands\nL / R + Circle Pad: scroll\nB: deselect   START: menu";
+    } else {
+        note[0] = '\0';
+        hints = "A: move   Y: flip   R: rotate\nL: tap   X: delete   ZL / ZR: hands\n"
+                "L / R + Circle Pad: turn, scroll\nB: deselect   START: menu";
     }
-
-    const char *help;
-    if (g_play.selected.place == HAND)
-        help = "A: play\nY: play face down   X: more\nZL / ZR: hands\nB: deselect   START: menu";
-    else if (g_play.selected.place == VIEWED)
-        help = "A: take into hand\nX: more   B: close\nDrag down: take out\nZL / ZR: hands";
-    else if (count > 1)
-        help = "A: draw   R: shuffle   X: more\nY: flip top   ZL / ZR: hands\nHold, then drag: move all\nDouble tap: view cards\nB: deselect   START: menu";
-    else
-        help = "A: take into hand\nY: flip   R: rotate   X: more\nZL / ZR: hands\nB: deselect   START: menu";
-    drawText(help, textX, count > 1 ? 168 : 181, 0.42f, CLR_DIM, 0);
+    cardViewShow(&g_play.close, g_play.game, card->card);
+    cardViewDrawPlayed(&g_play.close, known, known ? frontOf(card) : backOf(card), note[0] ? note : NULL, hints);
 }

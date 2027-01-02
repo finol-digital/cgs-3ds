@@ -54,7 +54,7 @@ typedef struct {
 
 typedef struct {
     int count;
-    int16_t cards[TABLE_MAX_CARDS]; // always face up
+    int16_t cards[TABLE_MAX_CARDS];
 } TableHand;
 
 typedef struct {
@@ -113,7 +113,8 @@ typedef struct {
 // The card at a place ON_STACK or IN_HAND, as an index of table->cards.
 int tableCardAt(const Table *table, TablePlace place);
 
-// Cards take the face of the stack they are put on, or the one a zone asks for. Stacks without cards are
+// Cards take the face of the stack they are put on, or the one a zone asks for. They are turned face up when
+// they come into a hand, but stay as they are from one hand to another. Stacks without cards are
 // removed. Returns where the card is now, which is never IN_ZONE or ON_TABLE.
 TablePlace tableMove(Table *table, TablePlace from, TablePlace to);
 void tableMoveAll(Table *table, int stack, int hand, int position); // a stack into a hand

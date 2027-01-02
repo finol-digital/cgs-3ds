@@ -81,10 +81,6 @@ bool drawImageRotated(u32 image, ImageKind kind, float centerX, float centerY, f
 // The same, as large as fits the area from the top left corner of the screen, in the middle of it.
 bool drawImageFit(u32 image, ImageKind kind, float width, float height);
 
-// The card's name, set and properties, on the top screen from x to the right edge.
-// Properties that would start below the given bottom are left out.
-void drawCardDetails(const Game *game, const PackCard *card, float x, float bottom);
-
 // A question over the rest of the bottom screen. The note below it may be NULL.
 typedef enum { ANSWER_NONE, ANSWER_NO, ANSWER_YES } Answer;
 void drawQuestion(const char *text, const char *note);

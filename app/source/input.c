@@ -488,9 +488,10 @@ static const Step s_script[] = {
     {.name = "hand-to-zone"},
     {.name = "hand-to-zone-2", .x = 160, .y = 212, .dragX = -20, .dragY = -144},
     {.name = "hand-actions", .x = 139, .y = 212},
-    {.name = "hand-played", .keys = KEY_A},
+    {.name = "hand-move", .keys = KEY_A},
+    {.name = "hand-played", .keys = KEY_A}, // to the table
     {.name = "zone-selected", .x = 185, .y = 68},
-    {.name = "tapped", .x = 182, .y = 10}, // the button
+    {.name = "tapped", .x = 236, .y = 10}, // the button
     {.name = "tapped-deselected", .keys = KEY_B},
     {.name = "table-menu-start", .keys = KEY_START},
     {.name = "die", .x = 90, .y = 129},
@@ -529,7 +530,7 @@ static const Step s_script[] = {
     {.name = "viewer-dragging", .x = 100, .y = 60, .dragX = 30, .dragY = 60, .hold = true},
     {.name = "viewer-taken-out"},
     {.name = "viewer-put-back", .x = 130, .y = 120, .dragX = -10, .dragY = -60},
-    {.name = "viewer-move", .keys = KEY_X},
+    {.name = "viewer-move", .keys = KEY_A},
     {.name = "", .keys = KEY_B},
     {.name = "viewer-closed", .keys = KEY_B},
     {.name = "table-menu", .keys = KEY_START},
@@ -632,6 +633,18 @@ static const Step s_script[] = {
     {.name = "item-die-deleted", .keys = KEY_X},
     {.name = "", .keys = KEY_ZL},
     {.name = "hand-card-selected", .x = 160, .y = 212},
+    {.name = "hand-card-flipped", .keys = KEY_Y},
+    {.name = "", .keys = KEY_R}, // does nothing
+    {.name = "", .keys = KEY_L}, // the same
+    {.name = "hand-card-dragged", .x = 160, .y = 212, .dragX = 60}, // stays as it is
+    {.name = "hand-card-not-turned", .circleX = 60, .l = true}, // nor the view
+    {.name = "hand-card-front", .keys = KEY_Y},
+    {.name = "hand-card-scrolled", .circleY = -60, .r = true}, // if its text is long
+    {.name = "hand-card-delete-asks", .keys = KEY_X},
+    {.name = "", .keys = KEY_B},
+    {.name = "", .keys = KEY_Y},
+    {.name = "", .keys = KEY_A},
+    {.name = "hand-card-moved", .keys = KEY_A}, // face down
     {.name = "hand-card-hand-2", .keys = KEY_ZR},
     {.name = "", .keys = KEY_START},
     {.name = "item-help", .x = 90, .y = 216},

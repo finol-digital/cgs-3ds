@@ -326,12 +326,15 @@ TablePlace tableMove(Table *table, TablePlace from, TablePlace to)
     bool shifts = from.kind == ON_STACK && to.kind == ON_STACK && table->stacks[from.index].count == 1 &&
                   from.index < to.index;
     int card = takeCard(table, from);
+    bool faceUp = table->cards[card].faceUp;
     if (shifts)
         to.index--;
     if (to.kind == IN_HAND) {
         TableHand *hand = &table->hands[to.index];
         int position = to.position < 0 || to.position > hand->count ? hand->count : to.position;
         putInHand(table, card, to.index, position);
+        if (from.kind == IN_HAND)
+            table->cards[card].faceUp = faceUp;
         return (TablePlace){.kind = IN_HAND, .index = to.index, .position = position};
     }
     if (to.kind == ON_STACK) {

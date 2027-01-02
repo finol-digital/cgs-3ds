@@ -195,12 +195,17 @@ current hand. The top screen shows the selected card and what the buttons do. **
 - **Hold** a stack for half a second and then drag to move the whole stack.
 - **Double tap** does what the game or zone says to a card: flip, rotate, tap, move or delete it. On a stack it shows
   the cards, where you can take any of them out or put cards in between. On a die it rolls it.
-- Select a card or stack and press **X** for all that can be done with it: draw, view, shuffle, flip, rotate, tap, move
-  to a hand, zone or stack, save a stack as a deck, or delete. Buttons in the bar have the most common ones.
+- With a card selected, in the hand or on the table, **A** moves it to the table, a hand, zone or stack, **Y** flips it and **X**
+  deletes it. On the table, **R** rotates it and **L** taps it. The bar has buttons for the same. A card can lie face down in
+  the hand, and is put on the table like that. Cards that are drawn come face up.
+- With a stack selected, **A** draws a card, **Y** flips the top one and **R** shuffles. **X** lists all that can be done with it,
+  such as viewing its cards, moving all of it, or saving it as a deck. In the view of its cards, they can be moved, flipped
+  and deleted, but not rotated or tapped, as they lie like their stack.
 - **Circle Pad** moves the card, stack, die or counter that is selected on the table, and the view follows only when it
   reaches an edge. Let go to put it down, as if it was dragged there. With nothing selected on the table, it moves the
-  view, as dragging an empty place does. Hold **L** or **R** and use the Circle Pad (left and
-  right) to turn what is selected on the table. With nothing selected there, that turns the view, and up and down zoom.
+  view, as dragging an empty place does. Hold **L** or **R** and use the Circle Pad left and
+  right to turn what is selected on the table, and up and down to scroll the card's text on the top screen. With nothing
+  selected, that turns and zooms the view.
 - Tap a hand's tab to switch to it, or the current one to hide the hand. **+** adds a second hand. Cards can
   be dropped on tabs.
 - **Draw 1** and **Draw X**, which asks how many, take cards from the active deck, which is shown beside them. It is the one that was loaded last,

@@ -352,6 +352,12 @@ bool playSelectedCard(TablePlace *place)
     return place->index >= 0;
 }
 
+bool playSelectedMany(void)
+{
+    int stack = playSelectedStack();
+    return stack >= 0 && g_play.table.stacks[stack].count > 1;
+}
+
 void playSelectStack(int stack)
 {
     g_play.selected = stack >= 0 ? (Selection){STACK, g_play.table.stacks[stack].id} : (Selection){NOTHING, 0};

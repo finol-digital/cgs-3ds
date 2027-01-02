@@ -19,5 +19,9 @@ void cardViewShow(CardView *view, const Game *game, u32 card);
 void cardViewFlip(CardView *view);
 void cardViewUpdate(CardView *view, const Input *input); // the Circle Pad scrolls its text
 
-// The hints are two lines on what buttons do.
+// The hints are lines on what buttons do. They stay below the text.
 void cardViewDraw(CardView *view, const char *hints);
+
+// The same for a card in play, which only shows the front if it is known. Leaves out what the card does not have.
+// The note is a line above the hints, or NULL.
+void cardViewDrawPlayed(CardView *view, bool known, u32 image, const char *note, const char *hints);

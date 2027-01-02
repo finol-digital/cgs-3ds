@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "cardview.h"
 #include "client.h"
 #include "list.h"
 #include "save.h"
@@ -40,6 +41,7 @@ typedef struct {
     u32 viewing; // the id of the stack whose cards are shown, or 0
     float viewerScroll;
     Selection selected;
+    CardView close; // of the selected card, on the top screen
     u32 rolling[TABLE_MAX_ITEMS]; // ids of the dice
     int rollCount;
     int rollFrames;
@@ -98,6 +100,7 @@ int playSelectedStack(void); // its number, or -1 if none is selected
 int playSelectedItem(void);  // the same for dice and counters
 bool playIsThere(Selection selection); // others may have taken it away
 bool playSelectedCard(TablePlace *place); // the card that is selected, or the top one of a stack
+bool playSelectedMany(void); // whether it is a stack of several cards
 void playSelectStack(int stack);
 void playSelectHand(int index); // or the closest one there is
 void playSelectNext(int dx, int dy);
