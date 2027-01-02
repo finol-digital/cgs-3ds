@@ -175,7 +175,8 @@ game, and the top screen shows the banner of the selected one. Swipe, tap a card
 **Left**/**Right** or **L**/**R** to select a game. **A**, **Single-player** or a tap on the middle
 card plays it, **X** opens the [Deck Editor](#deck-editor), and **Y** the [Cards Explorer](#cards-explorer).
 **B** opens [Multiplayer](#multiplayer). **START** or the bar with the game's name opens Games
-Management. To exit, use the **HOME** button.
+Management. To exit, use the **HOME** button. The next time, the app starts with the game that was
+selected last.
 
 Games Management lists the games, here and in the Cards Explorer. **A** switches to a game, **Y**
 [adds games](#adding-games), and **X** updates the focused game: it downloads it again, which needs Wi-Fi, and keeps
@@ -359,7 +360,7 @@ filters have buttons to choose another, for all games. Searching finds both the 
 original text. The app itself is in English. Korean and Chinese need a font from the console's system,
 which emulators may lack; the game then stays in English.
 
-These choices, and the play settings, are kept in `cgs-3ds/settings.json` on the SD card.
+These choices, the selected game and the play settings are kept in `cgs-3ds/settings.json` on the SD card.
 
 Packs converted before 2026-12-31 have no enum values to choose from, translations or properties inside
 objects. Convert the game again to get them.

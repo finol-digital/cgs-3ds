@@ -66,6 +66,7 @@ static void decksPath(int game, char path[MENU_PATH])
 static const char *openGame(App *app, Screen screen)
 {
     char path[MENU_PATH], save[MENU_PATH];
+    menuSaveSelected();
     gamePaths(menuSelected(), path, save);
     decksPath(menuSelected(), app->decks);
     const char *error = gameOpen(&app->game, path, settingsLanguage());
@@ -411,6 +412,7 @@ static void run(App *app, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
         if (!selfTestFrame())
             break;
     }
+    menuSaveSelected();
     storeClose();
     closeGame(app);
     leaveLobby(app);

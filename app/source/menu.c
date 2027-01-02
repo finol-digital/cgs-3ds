@@ -105,9 +105,9 @@ static void nameFromFile(GameCover *cover, const char *file)
 
 void menuFindGames(void)
 {
-    char selected[MENU_PATH] = "";
-    if (s_selected < s_count)
-        strcpy(selected, s_games[s_selected].file);
+    char selected[MENU_PATH];
+    snprintf(selected, sizeof selected, "%s",
+             s_selected < s_count ? s_games[s_selected].file : g_settings.selectedGame);
     snprintf(s_language, sizeof s_language, "%s", settingsLanguage());
     imagesSetSource(NULL, NULL); // the worker thread reads s_games
     s_count = 0;
@@ -162,6 +162,13 @@ void menuSelect(int game)
     s_selected = game;
     s_slide = 0;
     s_message[0] = '\0';
+}
+
+void menuSaveSelected(void)
+{
+    if (s_selected < s_count)
+        snprintf(g_settings.selectedGame, sizeof g_settings.selectedGame, "%s", s_games[s_selected].file);
+    settingsSave();
 }
 
 int menuFind(const char *id)

@@ -131,6 +131,9 @@ void settingsLoad(const char *path)
     const char *name = json_string_value(json_object_get(file, "playerName"));
     if (name && *name)
         textCopy(g_settings.playerName, sizeof g_settings.playerName, name, strlen(name));
+    const char *selected = json_string_value(json_object_get(file, "selectedGame"));
+    if (selected)
+        textCopy(g_settings.selectedGame, sizeof g_settings.selectedGame, selected, strlen(selected));
     size_t i;
     json_array_foreach(json_object_get(file, "alwaysLoadStartDecks"), i, value)
         if (json_string_length(value) > 0)
@@ -148,6 +151,8 @@ void settingsSave(void)
     json_t *file = json_object(), *games = json_array();
     json_object_set_new(file, "language", json_string(g_settings.language));
     json_object_set_new(file, "playerName", json_string(g_settings.playerName));
+    if (g_settings.selectedGame[0])
+        json_object_set_new(file, "selectedGame", json_string(g_settings.selectedGame));
     for (int i = 0; i < SWITCHES; i++)
         json_object_set_new(file, s_switches[i].name, json_boolean(*s_switches[i].value));
     for (int i = 0; i < NUMBERS; i++)

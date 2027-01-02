@@ -13,6 +13,7 @@
 typedef struct {
     char language[16]; // such as pt-BR; empty for that of the console
     bool hideReprints;
+    char selectedGame[256]; // file name of its pack; empty before one is selected
 
     // For the table, with the meanings and defaults of those of CGS
     char playerName[32];

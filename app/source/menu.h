@@ -12,7 +12,7 @@
 
 typedef enum { MENU_NONE, MENU_PLAY, MENU_BROWSE, MENU_EDIT, MENU_MULTIPLAYER, MENU_GAMES } MenuChoice;
 
-// Looks for packs, and loads images for the menu.
+// Looks for packs, and loads images for the menu. At first, the game of menuSaveSelected is selected.
 void menuFindGames(void);
 
 // Call when coming back to the menu, before closing the pack that images were loaded from.
@@ -24,6 +24,7 @@ MenuChoice menuUpdate(const Input *input);
 int menuCount(void);
 int menuSelected(void);
 void menuSelect(int game);
+void menuSaveSelected(void); // for the next start of the app
 int menuFind(const char *id); // the game with the id, or -1. Prefers the selected one
 int menuFindUrl(const char *url); // the game with this URL, or -1
 const char *menuName(int game);
