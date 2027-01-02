@@ -151,7 +151,7 @@ static int buttonCount(void)
 static TextResult tap(int x, int y)
 {
     if (y < TITLE_H)
-        return x >= BOTTOM_W - 40 ? TEXT_CLOSED : TEXT_OPEN;
+        return x < TITLE_BUTTON_W ? TEXT_CLOSED : TEXT_OPEN;
     if (y < TEXT_Y) {
         typeName();
     } else if (y < BUTTONS_Y) {

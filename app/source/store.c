@@ -179,7 +179,7 @@ static void updateConnecting(void)
 static bool closeTouched(const Input *input)
 {
     return (input->down & KEY_TOUCH) &&
-           (input->touch.py >= BUTTONS_Y || (input->touch.py < TITLE_H && input->touch.px >= BOTTOM_W - 40));
+           (input->touch.py >= BUTTONS_Y || (input->touch.py < TITLE_H && input->touch.px < TITLE_BUTTON_W));
 }
 
 // Returns STORE_INSTALL once a game is there.
@@ -260,7 +260,7 @@ static StoreResult updateList(const Input *input)
         return STORE_OPEN;
     int x = s.scroll.startX, y = s.scroll.startY;
     if (y < TITLE_H)
-        return x >= BOTTOM_W - 40 ? STORE_CLOSED : STORE_OPEN;
+        return x < TITLE_BUTTON_W ? STORE_CLOSED : STORE_OPEN;
     if (y >= BUTTONS_Y) {
         if (x < BOTTOM_W / 2)
             return STORE_CLOSED;

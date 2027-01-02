@@ -47,13 +47,13 @@ void drawButton(const char *text, float x, float y, float width, float height, b
 // The same, but gray, for what cannot be used.
 void drawDisabledButton(const char *text, float x, float y, float width, float height);
 
-// The title of a menu at the top of the bottom screen, with a button to close it at the right.
+// The title of a menu at the top of the bottom screen, with a button to close it at the left.
 #define TITLE_H 26
+#define TITLE_BUTTON_W 46 // where the buttons in it can be touched
 void drawTitleBar(const char *title);
 
-// The same, but the button to close it is at the left, and the one at the right has a trash can, for R.
-#define TITLE_BUTTON_W 46 // where they can be touched
-void drawTitleBarDelete(const char *title, bool canDelete);
+// A button with a trash can at the right of it, for R.
+void drawTitleDelete(void);
 
 // With an arrow to the left.
 void drawBackButton(float x, float y, float width, float height);

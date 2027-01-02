@@ -132,7 +132,7 @@ static void writeNew(void)
 static LoadResult tap(int x, int y, Deck *deck, DeckMissing *missing, u32 *builtIn)
 {
     if (y < TITLE_H)
-        return x >= BOTTOM_W - 40 ? LOAD_CLOSED : LOAD_OPEN;
+        return x < TITLE_BUTTON_W ? LOAD_CLOSED : LOAD_OPEN;
     if (y >= BUTTONS_Y) {
         int button = 0;
         while (x >= s_buttonX[button + 1])

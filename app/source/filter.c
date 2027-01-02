@@ -392,7 +392,7 @@ FilterResult filterUpdate(const Input *input)
         return FILTER_OPEN;
     int x = s.scroll.startX, y = s.scroll.startY;
     if (y < TITLE_H)
-        return x >= BOTTOM_W - 40 ? FILTER_CLOSED : FILTER_OPEN;
+        return x < TITLE_BUTTON_W ? FILTER_CLOSED : FILTER_OPEN;
     if (y >= BUTTONS_Y) {
         if (x >= BOTTOM_W / 2)
             return FILTER_SEARCH;

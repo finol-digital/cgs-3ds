@@ -200,7 +200,9 @@ void gamesDrawBottom(void)
                           CLR_MAROON);
     }
 
-    drawTitleBarDelete("Games Management", count > 0);
+    drawTitleBar("Games Management");
+    if (count > 0)
+        drawTitleDelete();
     C2D_DrawRectSolid(0, BUTTONS_Y, 0.5f, BOTTOM_W, SCREEN_H - BUTTONS_Y, CLR_PANEL);
     static const char *const buttons[] = {"Y: Add", "X: Update", "A: Select"};
     for (int i = 0; i < (count > 0 ? 3 : 1); i++) {

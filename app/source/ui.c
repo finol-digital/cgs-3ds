@@ -116,17 +116,12 @@ void drawDisabledButton(const char *text, float x, float y, float width, float h
     drawTextCentered(text, x + width / 2, y + height / 2, 0.5f, CLR_GRAY);
 }
 
-static void drawTitle(const char *title)
+void drawTitleBar(const char *title)
 {
     C2D_DrawRectSolid(0, 0, 0.5f, BOTTOM_W, TITLE_H, CLR_PANEL);
     C2D_DrawRectSolid(0, TITLE_H - 1, 0.5f, BOTTOM_W, 1, CLR_GOLD_DARK);
     drawTextCentered(title, BOTTOM_W / 2, TITLE_H / 2, 0.55f, CLR_GOLD);
-}
-
-void drawTitleBar(const char *title)
-{
-    drawTitle(title);
-    drawButton("B", BOTTOM_W - 34, 2, 32, TITLE_H - 5, false);
+    drawButton("B", 2, 2, TITLE_BUTTON_W - 8, TITLE_H - 5, false);
 }
 
 static void drawTrash(float x, float y)
@@ -138,12 +133,8 @@ static void drawTrash(float x, float y)
         C2D_DrawRectSolid(x + 3 + i * 3, y + 7, 0.5f, 1, 6, CLR_MAROON_DARK);
 }
 
-void drawTitleBarDelete(const char *title, bool canDelete)
+void drawTitleDelete(void)
 {
-    drawTitle(title);
-    drawButton("B", 2, 2, TITLE_BUTTON_W - 8, TITLE_H - 5, false);
-    if (!canDelete)
-        return;
     float x = BOTTOM_W - TITLE_BUTTON_W + 6;
     drawButton("", x, 2, TITLE_BUTTON_W - 8, TITLE_H - 5, false);
     drawTextCentered("R", x + 10, 2 + (TITLE_H - 5) / 2.0f, 0.5f, CLR_TEXT);
