@@ -67,6 +67,12 @@ static void drawBadge(int number, float right, float bottom)
     drawText(text, right - width + 3, bottom - 14, 0.45f, CLR_TEXT, 0);
 }
 
+// Dark, so that white text in the middle of it is legible on any play mat or card
+static void drawLabelBack(float centerX, float centerY, float width)
+{
+    C2D_DrawRectSolid(roundf(centerX - width / 2) - 2, roundf(centerY) - 6, 0.5f, ceilf(width) + 4, 12, C2D_Color32(0, 0, 0, 0xA0));
+}
+
 // --- The table ---
 
 static void drawDefaultMat(float x, float y, float width, float height)
@@ -136,8 +142,10 @@ static void drawZones(int target)
         float turned = C3D_AngleFromDegrees(zone->rotation + g_play.angle);
         float reach = (fabsf(cosf(turned)) * height + fabsf(sinf(turned)) * width) / 2;
         float room = fmaxf(30, fabsf(cosf(turned)) * width + fabsf(sinf(turned)) * height - 6);
-        drawTextCentered(text, x, fmaxf(y - reach + 7, fminf(y, BAR_H + 8)),
-                         fmaxf(0.34f, fminf(0.42f, room / textWidth(text, 1))), CLR_TEXT);
+        float size = fmaxf(0.34f, fminf(0.42f, room / textWidth(text, 1)));
+        y = fmaxf(y - reach + 7, fminf(y, BAR_H + 8));
+        drawLabelBack(x, y, textWidth(text, size));
+        drawTextCentered(text, x, y, size, CLR_TEXT);
     }
 }
 
@@ -188,7 +196,7 @@ static void drawNames(void)
         if (y < BAR_H - height || y > playTableBottom() + height || x < -room || x > BOTTOM_W + room)
             continue;
         x = fmaxf(width / 2 + 2, fminf(x, BOTTOM_W - width / 2 - 2));
-        C2D_DrawRectSolid(x - width / 2 - 2, y - 6, 0.5f, width + 4, 12, C2D_Color32(0, 0, 0, 0xA0));
+        drawLabelBack(x, y, width);
         drawTextFit(name, x - width / 2, y, size, CLR_TEXT, room);
     }
 }
