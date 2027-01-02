@@ -21,9 +21,12 @@
 #define MAX_PACK (64u << 20)        // without images
 #define MAX_FILE INT32_MAX          // what the app can read. Games with more images go without some
 #define MAX_ERROR 2048              // bytes of an error message
-#define TRIES 6                     // the last after a minute
+#define TRIES 6                     // the last after a minute. Images can take their time
+#define SOON_TRIES 2                // for what someone is waiting for
+#define BANNER_TRIES 3
 #define PACK_TIME 300L              // seconds, as large games take the server a while
 #define BATCH_TIME 150L
+#define BANNER_TIME 30L
 #define STALLED "CGS Games cannot be reached. Check the Internet connection."
 
 typedef struct {
@@ -51,7 +54,9 @@ typedef struct {
 
 // --- Requests ---
 
-typedef struct {
+typedef struct DownloadClient Client;
+
+struct DownloadClient {
     Download *download;
     const DownloadServer *server;
     CURL *curl;
@@ -59,7 +64,7 @@ typedef struct {
     FILE *file;
     size_t written;
     bool fileFailed;
-} Client;
+};
 
 static bool fail(Client *client, const char *message)
 {
@@ -191,7 +196,7 @@ static bool waitToRetry(Client *client, int attempt)
 
 // Fetches a path of the site: to the file if there is one, else to the answer. Tries again if the server or the
 // network is not available.
-static bool request(Client *client, const char *path, const char *body, FILE *file, long time)
+static bool request(Client *client, const char *path, const char *body, FILE *file, long time, int tries)
 {
     CURL *curl = client->curl;
     char url[DOWNLOAD_URL * 3 + 256];
@@ -241,8 +246,7 @@ static bool request(Client *client, const char *path, const char *body, FILE *fi
             temporary = code != CURLE_PEER_FAILED_VERIFICATION && code != CURLE_WRITE_ERROR &&
                         code != CURLE_OUT_OF_MEMORY && code != CURLE_UNSUPPORTED_PROTOCOL;
         }
-        // Someone is waiting for the first answer, but images can take their time.
-        if (!temporary || attempt + 1 >= (body ? TRIES : 2) || !waitToRetry(client, attempt))
+        if (!temporary || attempt + 1 >= tries || !waitToRetry(client, attempt))
             break;
     }
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, NULL);
@@ -437,7 +441,7 @@ static bool downloadImages(Client *client, Part *part)
             url += urlLength + 1;
             if (batch == BATCH || (i + 1 == count && batch > 0)) {
                 body[length] = '\0';
-                good = request(client, "/api/3ds/images", body, NULL, BATCH_TIME) &&
+                good = request(client, "/api/3ds/images", body, NULL, BATCH_TIME, TRIES) &&
                        addImages(client, part, images, batch);
                 batch = length = 0;
             }
@@ -469,7 +473,7 @@ static bool fetchPack(Client *client, const char *url, const char *path)
     FILE *file = fopen(path, "wb");
     if (!file)
         return fail(client, "The SD card cannot be written to");
-    bool good = request(client, query, NULL, file, PACK_TIME);
+    bool good = request(client, query, NULL, file, PACK_TIME, SOON_TRIES);
     if (fclose(file) != 0 && good)
         good = fail(client, "The SD card cannot be written to. It may be full.");
     client->file = NULL;
@@ -529,13 +533,23 @@ static void copyField(char *out, size_t size, const json_t *game, const char *na
     textCopy(out, size, text ? text : "", text ? strlen(text) : 0);
 }
 
+// Some are on the site itself, such as /CardBack.png.
+static void copyBanner(DownloadListing *listing, const json_t *game, const char *site)
+{
+    const char *url = json_string_value(json_object_get(game, "bannerImageUrl"));
+    const char *start = url && url[0] == '/' && url[1] != '/' ? site : "";
+    int length = snprintf(listing->banner, sizeof listing->banner, "%s%s", start, url ? url : "");
+    if (length < 0 || (size_t)length >= sizeof listing->banner)
+        listing->banner[0] = '\0';
+}
+
 bool downloadListings(Download *download, const DownloadServer *server, DownloadListing **listings, int *count)
 {
     *download = (Download){.cancelled = download->cancelled};
     *listings = NULL;
     *count = 0;
     Client client;
-    bool good = openClient(&client, download, server) && request(&client, "/api/games", NULL, NULL, 60);
+    bool good = openClient(&client, download, server) && request(&client, "/api/games", NULL, NULL, 60, SOON_TRIES);
     if (good) {
         json_t *games = json_loadb(client.answer.data, client.answer.length, 0, NULL);
         size_t length = json_array_size(games);
@@ -552,6 +566,7 @@ bool downloadListings(Download *download, const DownloadServer *server, Download
             copyField(listing->creator, sizeof listing->creator, game, "username");
             copyField(listing->copyright, sizeof listing->copyright, game, "copyright");
             copyField(listing->url, sizeof listing->url, game, "autoUpdateUrl");
+            copyBanner(listing, game, server->site);
             if (listing->name[0] && url && *url && strlen(url) < sizeof listing->url)
                 (*count)++;
         }
@@ -561,4 +576,46 @@ bool downloadListings(Download *download, const DownloadServer *server, Download
     }
     closeClient(&client);
     return good;
+}
+
+// --- Banners ---
+
+DownloadClient *downloadOpen(Download *download, const DownloadServer *server)
+{
+    Client *client = malloc(sizeof *client);
+    if (client && !openClient(client, download, server)) {
+        free(client);
+        client = NULL;
+    }
+    return client;
+}
+
+void downloadClose(DownloadClient *client)
+{
+    if (client)
+        closeClient(client);
+    free(client);
+}
+
+bool downloadBanner(DownloadClient *client, const char *url, void **data, size_t *length)
+{
+    if (!request(client, "/api/3ds/images", url, NULL, BANNER_TIME, BANNER_TRIES))
+        return false;
+    // The lengths of the thumbnail and of the zoom texture, then both of them.
+    const Buffer *answer = &client->answer;
+    uint32_t lengths[2];
+    if (answer->length < sizeof lengths)
+        return fail(client, "CGS Games sent damaged images");
+    memcpy(lengths, answer->data, sizeof lengths);
+    uint64_t start = sizeof lengths + (((uint64_t)lengths[0] + 3) & ~3ull);
+    if (lengths[1] == 0)
+        return fail(client, "The banner cannot be had");
+    if (start + lengths[1] > answer->length)
+        return fail(client, "CGS Games sent damaged images");
+    *data = malloc(lengths[1]);
+    if (!*data)
+        return fail(client, "Not enough memory");
+    memcpy(*data, answer->data + start, lengths[1]);
+    *length = lengths[1];
+    return true;
 }

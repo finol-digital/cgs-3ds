@@ -2,6 +2,7 @@
 
 #include "store.h"
 
+#include "banners.h"
 #include "download.h"
 #include "menu.h"
 #include "online.h"
@@ -20,6 +21,7 @@
 
 #define WORKER_STACK (128 * 1024) // for TLS
 #define BUTTONS_Y 210
+#define BANNER_H 148
 #define VIEW_H (BUTTONS_Y - TITLE_H)
 #define MARGIN 8
 #define ROW_H 32
@@ -58,14 +60,19 @@ static struct {
 
 // --- Worker ---
 
+static DownloadServer server(void)
+{
+    return (DownloadServer){CGS_GAMES, (const char *)roots_pem, roots_pem_size};
+}
+
 static void work(void *unused)
 {
     (void)unused;
-    const DownloadServer server = {CGS_GAMES, (const char *)roots_pem, roots_pem_size};
+    const DownloadServer site = server();
     if (s.state == LISTING)
-        s.good = downloadListings(&s.download, &server, &s.listings, &s.count);
+        s.good = downloadListings(&s.download, &site, &s.listings, &s.count);
     else
-        s.good = downloadGame(&s.download, &server, s.url, MENU_DIR);
+        s.good = downloadGame(&s.download, &site, s.url, MENU_DIR);
     __sync_synchronize();
     s.finished = true;
 }
@@ -109,8 +116,15 @@ static void freeList(void)
     s.scroll = (Scroll){0};
 }
 
+static void choose(void)
+{
+    s.state = CHOOSING;
+    bannersUseImages(); // adding a game loads those of the menu
+}
+
 static void openNetwork(void)
 {
+    bannersFocus(-1); // the game comes first
     s.state = CONNECTING;
     networkOpen();
 }
@@ -135,6 +149,9 @@ void storeClose(void)
 {
     s.download.cancelled = true;
     joinWorker();
+    bannersClose();
+    if (s.listings)
+        menuLoadImages(); // instead of the banners
     freeList();
     if (s.curl)
         curl_global_cleanup();
@@ -178,9 +195,14 @@ static StoreResult updateWorking(const Input *input)
         return STORE_OPEN;
     joinWorker();
     if (s.good) {
-        bool listed = s.state == LISTING;
-        s.state = listed ? CHOOSING : INSTALLING;
-        return listed ? STORE_OPEN : STORE_INSTALL;
+        if (s.state == LISTING) {
+            const DownloadServer site = server();
+            bannersOpen(&site, s.listings, s.count);
+            choose();
+            return STORE_OPEN;
+        }
+        s.state = INSTALLING;
+        return STORE_INSTALL;
     }
     if (!s.stopping) {
         s.state = FAILED;
@@ -188,7 +210,7 @@ static StoreResult updateWorking(const Input *input)
     }
     if (!s.listings)
         return STORE_CLOSED;
-    s.state = CHOOSING;
+    choose();
     return STORE_OPEN;
 }
 
@@ -213,7 +235,7 @@ static float hiddenHeight(void)
     return fmaxf(0, s.count * ROW_H + MARGIN - VIEW_H);
 }
 
-static StoreResult updateChoosing(const Input *input)
+static StoreResult updateList(const Input *input)
 {
     if (input->down & (KEY_B | KEY_START))
         return STORE_CLOSED;
@@ -255,6 +277,14 @@ static StoreResult updateChoosing(const Input *input)
     return STORE_OPEN;
 }
 
+static StoreResult updateChoosing(const Input *input)
+{
+    StoreResult result = updateList(input);
+    if (s.state == CHOOSING && s.count > 0)
+        bannersFocus(s.focus);
+    return result;
+}
+
 StoreResult storeUpdate(const Input *input)
 {
     switch (s.state) {
@@ -273,7 +303,7 @@ StoreResult storeUpdate(const Input *input)
             break;
         if (!s.listings)
             return STORE_CLOSED;
-        s.state = CHOOSING;
+        choose();
         break;
     }
     return STORE_OPEN;
@@ -283,13 +313,17 @@ StoreResult storeUpdate(const Input *input)
 
 static void drawListing(const DownloadListing *listing)
 {
-    drawText(listing->name, 20, 24, 0.8f, CLR_GOLD, TOP_W - 40);
+    u32 image;
+    BannerState banner = bannersGet(s.focus, &image);
+    if (banner == BANNER_MISSING)
+        drawTextCentered("No banner", TOP_W / 2, BANNER_H / 2, 0.5f, CLR_DIM);
+    else if (banner == BANNER_LOADING || !drawImageFit(image, IMAGE_ZOOM, TOP_W, BANNER_H))
+        drawTextCentered("Loading the banner...", TOP_W / 2, BANNER_H / 2, 0.5f, CLR_DIM);
+    drawTextFit(listing->name, 12, 162, 0.65f, CLR_GOLD, TOP_W - 24);
     char text[DOWNLOAD_TEXT + 16];
     snprintf(text, sizeof text, "by %s", listing->creator);
-    drawTextFit(text, 20, 104, 0.55f, CLR_TEXT, TOP_W - 40);
-    drawText(listing->copyright, 20, 122, 0.45f, CLR_DIM, TOP_W - 40);
-    if (menuFindUrl(listing->url) >= 0)
-        drawText("You have this game. Download it again to update it.", 20, 184, 0.5f, CLR_GOLD_DARK, TOP_W - 40);
+    drawTextFit(text, 12, 182, 0.5f, CLR_TEXT, TOP_W - 24);
+    drawTextFit(listing->copyright, 12, 200, 0.45f, CLR_DIM, TOP_W - 24);
 }
 
 static void formatTime(char *out, size_t size, u32 seconds)
@@ -340,7 +374,9 @@ void storeDrawTop(void)
     case CHOOSING:
         if (s.count > 0)
             drawListing(&s.listings[s.focus]);
-        hint = "Games by the community, from cgs.games";
+        hint = s.count > 0 && menuFindUrl(s.listings[s.focus].url) >= 0
+                   ? "You have this game. Download it again to update it."
+                   : "Games by the community, from cgs.games";
         break;
     case DOWNLOADING:
         drawProgress();

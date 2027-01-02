@@ -314,7 +314,7 @@ Packs converted before 2026-12-31 lack two settings which some games use for dec
 **Y** in Games Management has these choices. The first three need Wi-Fi.
 
 - **Browse cgs.games** lists the newest 100 public games of [CGS Games](https://cgs.games) by name. **A** downloads one.
-  **L** and **R** skip a page.
+  **L** and **R** skip a page. The top screen shows the banner of the focused game.
 - **Enter the URL of a game** takes the `autoUpdateUrl` of any game: the address of a `cgs.json` anywhere on the
   web, which is the URL that CGS asks for too. `https://` can be left out. The page of a game on
   cgs.games works as well, also for private games.

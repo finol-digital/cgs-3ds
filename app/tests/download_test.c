@@ -83,6 +83,27 @@ int main(int argc, char **argv)
     CHECK(downloadListings(&s_download, &server, &listings, &count) && count == 2);
     CHECK(strcmp(listings[0].name, "Alpha") == 0 && strcmp(listings[0].url, "https://a & b") == 0);
     CHECK(strcmp(listings[1].name, "beta") == 0 && strcmp(listings[1].creator, "someone") == 0);
+    char address[DOWNLOAD_URL];
+    snprintf(address, sizeof address, "%s/CardBack.png", argv[2]);
+    CHECK(strcmp(listings[0].banner, address) == 0 && strcmp(listings[1].banner, "https://example.com/1") == 0);
+
+    // More than three, so that some requests fail at first.
+    DownloadClient *client = downloadOpen(&s_download, &server);
+    CHECK(client);
+    for (uint32_t i = 0; i < 8; i++) {
+        static unsigned char expected[IMAGE_CAPACITY];
+        void *data;
+        size_t length;
+        snprintf(address, sizeof address, "https://example.com/%u", (unsigned)(i % 4));
+        CHECK(downloadBanner(client, address, &data, &length));
+        CHECK(packReadImage(&original, i % 4, true, expected, sizeof expected) == length);
+        CHECK(memcmp(data, expected, length) == 0);
+        free(data);
+    }
+    void *none;
+    size_t noLength;
+    CHECK(!downloadBanner(client, "https://example.com/none", &none, &noLength));
+    downloadClose(client);
     free(listings);
 
     CHECK(!downloadGame(&s_download, &server, "missing", "."));

@@ -308,7 +308,6 @@ MenuChoice menuUpdate(const Input *input)
 
 // --- Drawing ---
 
-// As large as fits on the screen.
 static bool drawBanner(u32 image)
 {
     C2D_Image loaded;
@@ -318,10 +317,7 @@ static bool drawBanner(u32 image)
         if (!imageGet(image, kind, &loaded))
             return false;
     }
-    float height = SCREEN_H - 24; // leaves room for the last line
-    float scale = fminf((float)TOP_W / loaded.subtex->width, height / loaded.subtex->height);
-    float w = roundf(loaded.subtex->width * scale), h = roundf(loaded.subtex->height * scale);
-    return drawImage(image, kind, floorf((TOP_W - w) / 2), floorf((height - h) / 2), w, h);
+    return drawImageFit(image, kind, TOP_W, SCREEN_H - 24); // leaves room for the last line
 }
 
 void menuDrawCover(int game)

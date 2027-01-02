@@ -33,7 +33,8 @@ typedef struct {
 
 typedef struct {
     char name[DOWNLOAD_TEXT], creator[DOWNLOAD_TEXT], copyright[DOWNLOAD_TEXT];
-    char url[DOWNLOAD_URL]; // of its cgs.json
+    char url[DOWNLOAD_URL];    // of its cgs.json
+    char banner[DOWNLOAD_URL]; // of that image, or ""
 } DownloadListing;
 
 // Both take a while, so call them in a thread of their own. They return false if it failed or was cancelled.
@@ -45,3 +46,12 @@ bool downloadGame(Download *download, const DownloadServer *server, const char *
 
 // Lists the games on CGS Games by name. Free the list afterwards.
 bool downloadListings(Download *download, const DownloadServer *server, DownloadListing **listings, int *count);
+
+// Downloads banners over one connection. Call these in a thread of their own too. The first returns NULL if there
+// is not enough memory. What they share with other threads, and the server, stay in use until it is closed.
+typedef struct DownloadClient DownloadClient;
+DownloadClient *downloadOpen(Download *download, const DownloadServer *server);
+void downloadClose(DownloadClient *client);
+
+// Gets the image at a URL as a .t3x file, as large as the zoomed images of a pack. Free it afterwards.
+bool downloadBanner(DownloadClient *client, const char *url, void **data, size_t *length);

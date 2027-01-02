@@ -53,8 +53,9 @@ class Server(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         if url.path == "/api/games":
-            games = [{"name": n, "username": "someone", "autoUpdateUrl": u} for n, u in
-                     (("beta", "https://b"), ("Alpha", "https://a & b"), ("No URL", ""), ("", "https://c"))]
+            games = [{"name": n, "username": "someone", "autoUpdateUrl": u, "bannerImageUrl": b} for n, u, b in
+                     (("beta", "https://b", "https://example.com/1"), ("Alpha", "https://a & b", "/CardBack.png"),
+                      ("No URL", "", ""), ("", "https://c", ""))]
             self.answer(200, json.dumps(games).encode())
             return
         what = parse_qs(url.query)["url"][0]
@@ -72,6 +73,9 @@ class Server(BaseHTTPRequestHandler):
             return
         lengths, textures = b"", b""
         for url in urls:
+            if url.endswith("/none"):
+                lengths += bytes(8)
+                continue
             i = int(url.rsplit("/", 1)[1])
             thumb, thumb_length, zoom, zoom_length = struct.unpack_from("<IIII", IMAGES, i * 16)
             parts = [THUMBS[thumb:thumb + thumb_length], ZOOMS[zoom:zoom + zoom_length]]

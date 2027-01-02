@@ -265,6 +265,16 @@ bool drawImageRotated(u32 image, ImageKind kind, float centerX, float centerY, f
     return true;
 }
 
+bool drawImageFit(u32 image, ImageKind kind, float width, float height)
+{
+    C2D_Image loaded;
+    if (!imageGet(image, kind, &loaded))
+        return false;
+    float scale = fminf(width / loaded.subtex->width, height / loaded.subtex->height);
+    float w = roundf(loaded.subtex->width * scale), h = roundf(loaded.subtex->height * scale);
+    return drawImage(image, kind, floorf((width - w) / 2), floorf((height - h) / 2), w, h);
+}
+
 void drawCardDetails(const Game *game, const PackCard *card, float x, float bottom)
 {
     const Pack *pack = &game->pack;
