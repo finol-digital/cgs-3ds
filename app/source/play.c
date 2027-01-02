@@ -722,7 +722,7 @@ int playActions(int ids[ACTIONS], const char *texts[ACTIONS])
             ADD(MOVE, "Move");
             ADD(FLIP, "Flip");
             if (g_play.selected.place == STACK) // others always lie straight
-                ADD(ROTATE, "Rotate"), ADD(TAP, "Tap");
+                ADD(TAP, "Tap"), ADD(ROTATE, "Rotate");
             ADD(DELETE, "Delete");
         }
     } else {
@@ -1752,7 +1752,7 @@ static void drawHelp(void)
         {"Circle Pad", "move the selection or table   D-Pad: select"},
         {"", "with L / R: turn it, scroll a card's text, or zoom"},
         {"Card", "A: move   Y: flip   X: delete"},
-        {"", "on the table also R: rotate   L: tap"},
+        {"", "on the table also L: tap   R: rotate"},
         {"Stack", "A: draw   Y: flip top   R: shuffle   X: more"},
         {"Die, counter", "L and R: count   X: delete   Y: color"},
         {"", "A: roll, or counter value   ZL: sides   ZR: value"},

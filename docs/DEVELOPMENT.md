@@ -196,7 +196,7 @@ current hand. The top screen shows the selected card and what the buttons do. **
 - **Double tap** does what the game or zone says to a card: flip, rotate, tap, move or delete it. On a stack it shows
   the cards, where you can take any of them out or put cards in between. On a die it rolls it.
 - With a card selected, in the hand or on the table, **A** moves it to the table, a hand, zone or stack, **Y** flips it and **X**
-  deletes it. On the table, **R** rotates it and **L** taps it. The bar has buttons for the same. A card can lie face down in
+  deletes it. On the table, **L** taps it and **R** rotates it. The bar has buttons for the same. A card can lie face down in
   the hand, and is put on the table like that. Cards that are drawn come face up.
 - With a stack selected, **A** draws a card, **Y** flips the top one and **R** shuffles. **X** lists all that can be done with it,
   such as viewing its cards, moving all of it, or saving it as a deck. In the view of its cards, they can be moved, flipped

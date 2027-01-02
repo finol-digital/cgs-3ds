@@ -516,7 +516,7 @@ void playDrawClose(void)
         hints = "A: move   Y: flip   X: delete\nZL / ZR: hands\nL / R + Circle Pad: scroll\nB: deselect   START: menu";
     } else {
         note[0] = '\0';
-        hints = "A: move   Y: flip   R: rotate\nL: tap   X: delete   ZL / ZR: hands\n"
+        hints = "A: move   Y: flip   X: delete\nL: tap   R: rotate   ZL / ZR: hands\n"
                 "L / R + Circle Pad: turn, scroll\nB: deselect   START: menu";
     }
     cardViewShow(&g_play.close, g_play.game, card->card);
