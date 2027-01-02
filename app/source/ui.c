@@ -121,7 +121,7 @@ void drawTitleBar(const char *title)
     C2D_DrawRectSolid(0, 0, 0.5f, BOTTOM_W, TITLE_H, CLR_PANEL);
     C2D_DrawRectSolid(0, TITLE_H - 1, 0.5f, BOTTOM_W, 1, CLR_GOLD_DARK);
     drawTextCentered(title, BOTTOM_W / 2, TITLE_H / 2, 0.55f, CLR_GOLD);
-    drawButton("B", 2, 2, TITLE_BUTTON_W - 8, TITLE_H - 5, false);
+    drawBackButton(2, 2, TITLE_BUTTON_W - 8, TITLE_H - 5);
 }
 
 static void drawTrash(float x, float y)

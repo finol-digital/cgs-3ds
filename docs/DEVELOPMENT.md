@@ -180,7 +180,7 @@ Management. To exit, use the **HOME** button.
 Games Management lists the games, here and in the Cards Explorer. **A** switches to a game, **Y**
 [adds games](#adding-games), and **X** updates the focused game: it downloads it again, which needs Wi-Fi, and keeps
 your decks for it. **X** is gray if it is not known where the game came from. **R** or the trash can at the top right
-deletes a game's pack, saved table and your decks for it from the SD card, after asking. **B** or its button at the
+deletes a game's pack, saved table and your decks for it from the SD card, after asking. **B** or the arrow at the
 top left goes back.
 
 ### The table

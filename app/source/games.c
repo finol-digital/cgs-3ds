@@ -173,7 +173,7 @@ void gamesDrawTop(void)
     if (s.focus < menuCount())
         menuDrawCover(s.focus);
     C2D_DrawRectSolid(0, 214, 0.5f, TOP_W, SCREEN_H - 214, CLR_PANEL);
-    drawTextCentered("Y: add games   X: update   R: delete", TOP_W / 2, 227, 0.45f, CLR_GOLD_DARK);
+    drawTextCentered("Y: add games   X: update   R: delete   B: back", TOP_W / 2, 227, 0.45f, CLR_GOLD_DARK);
 }
 
 void gamesDrawBottom(void)

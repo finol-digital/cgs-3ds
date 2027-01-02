@@ -47,7 +47,7 @@ void drawButton(const char *text, float x, float y, float width, float height, b
 // The same, but gray, for what cannot be used.
 void drawDisabledButton(const char *text, float x, float y, float width, float height);
 
-// The title of a menu at the top of the bottom screen, with a button to close it at the left.
+// The title of a menu at the top of the bottom screen, with a back button at the left.
 #define TITLE_H 26
 #define TITLE_BUTTON_W 46 // where the buttons in it can be touched
 void drawTitleBar(const char *title);
