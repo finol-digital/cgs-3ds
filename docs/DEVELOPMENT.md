@@ -208,7 +208,7 @@ current hand. The top screen shows the selected card and what the buttons do. **
   selected, that turns and zooms the view.
 - Tap a hand's tab to switch to it, or the current one to hide the hand. **+** adds a second hand. Cards can
   be dropped on tabs.
-- **Draw 1** and **Draw X**, which asks how many, take cards from the active deck, which is shown beside them. It is the one that was loaded last,
+- **Draw 1** and **Draw X**, which asks how many (**L** and **R** or the D-Pad change the number), take cards from the active deck, which is shown beside them. It is the one that was loaded last,
   until you tap it to choose another. Cards dropped on it go on top of that deck.
 - Cards dropped into a row or column of the game (`gamePlayZones`) line up there. Tap a dice zone to roll the dice in
   it; it shows their sum. Shaking the console rolls all dice if you turn that on in the play settings.

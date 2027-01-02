@@ -1369,9 +1369,9 @@ static void updateDealing(const Input *input)
     static int x, y;
     int deck = tableDeck(table), change = 0, count = deck < 0 ? 0 : table->stacks[deck].count;
     bool deal = input->down & KEY_A, close = input->down & (KEY_B | KEY_START);
-    if (input->repeat & (KEY_RIGHT | KEY_UP))
+    if (input->repeat & (KEY_RIGHT | KEY_UP | KEY_R))
         change = 1;
-    else if (input->repeat & (KEY_LEFT | KEY_DOWN))
+    else if (input->repeat & (KEY_LEFT | KEY_DOWN | KEY_L))
         change = -1;
     if (input->down & KEY_TOUCH) {
         touching = true;
